@@ -94,7 +94,7 @@ func sigInk(elapsed float64, reduced bool) (float64, float64) {
 		return 1, 1 - float64(motionEase(float32(clampF64((elapsed-.08)/.16, 0, 1))))
 	}
 	elapsed /= sigSlow()
-	return clampF64(elapsed/sigWrite, 0, 1), 1 - float64(motionEase(float32(clampF64((elapsed-sigWrite-sigHold)/sigExit, 0, 1))))
+	return sigEaseOutCubic(clampF64(elapsed/sigWrite, 0, 1)), 1 - float64(motionEase(float32(clampF64((elapsed-sigWrite-sigHold)/sigExit, 0, 1))))
 }
 
 type sigPoint struct{ x, y float64 }
