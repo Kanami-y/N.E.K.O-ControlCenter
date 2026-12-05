@@ -23,6 +23,8 @@ var tbLrclib struct {
 	retryAt time.Time
 }
 
+const lrclibUserAgent = "NekoControlCenter/5.4.0"
+
 func (c *client) tbGet(ctx context.Context, endpoint, referer string) (any, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || !allowed(u) {
@@ -44,7 +46,7 @@ func (c *client) tbGet(ctx context.Context, endpoint, referer string) (any, erro
 		}
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
 		if lrclib {
-			req.Header.Set("User-Agent", "NekoControlCenter/5.3.2")
+			req.Header.Set("User-Agent", lrclibUserAgent)
 		}
 		if referer != "" {
 			req.Header.Set("Referer", referer)

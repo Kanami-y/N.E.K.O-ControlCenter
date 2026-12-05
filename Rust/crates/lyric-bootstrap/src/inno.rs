@@ -13,13 +13,16 @@ pub fn prepare(target:&Path,record:&Path,migration:Option<&Path>)->Result<()>{
 pub fn finalize(target:&Path,record:&Path,data_override:Option<&Path>,key:&str)->Result<()>{
   if !(key.starts_with(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DotIsle")||key.starts_with(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\NekoControlCenter"))||!key.ends_with("_is1"){return Err(Error("卸载登记路径无效".into()))}
   let isolated=key.contains(r"\DotIsle.QA")||key.contains(r"\NekoControlCenter.QA");
- if isolated&&data_override.is_none(){return Err(Error("隔离安装必须指定独立数据目录".into()))}
- let old=payload::read_marker(target).ok();
- let data=data_override.map(paths::full_path).transpose()?.or_else(||old.as_ref().and_then(payload::marker_data)).unwrap_or_else(paths::owned_data_default);
- installer::reject_links(&data)?;
- if let Ok(value)=paths::read_json(record){if let Some(source)=value["migration"].as_str().filter(|s|!s.is_empty()).map(Path::new){
-  if source.exists()&&!paths::same_path(source,&data){if data.join("settings.json").exists(){installer::copy_data(source,&data.join("MigrationBackups").join(paths::local_stamp(false)))?;}else{installer::copy_data(source,&data)?;}}
- }}
+  if isolated&&data_override.is_none(){return Err(Error("隔离安装必须指定独立数据目录".into()))}
+  if data_override.is_some_and(|path|paths::isolated_data_target(path).is_some()){return Err(Error("数据目录不能位于旧版 DotIsle 目录内，旧卸载器可能删除它。".into()))}
+  let old=payload::read_marker(target).ok();
+  let data=data_override.map(paths::full_path).transpose()?.or_else(||old.as_ref().and_then(payload::marker_data).map(|existing|paths::isolated_data_target(&existing).unwrap_or(existing))).unwrap_or_else(paths::owned_data_default);
+  installer::reject_links(&data)?;
+  let recorded=paths::read_json(record).ok().and_then(|value|value["migration"].as_str().filter(|s|!s.is_empty()).map(|value| Path::new(value).to_path_buf()));
+  let source=recorded.or_else(||paths::same_path(&data,&paths::owned_data_default()).then(paths::legacy_data_source).flatten());
+  if let Some(source)=source{
+   installer::migrate_data(&source,&data)?;
+  }
  installer::mark_data_owner(&data,target)?;
  let files=payload::relative_files(target)?.into_iter().filter(|f|!f.to_lowercase().starts_with("unins")&&!f.starts_with("Data/")).collect::<Vec<_>>();
   paths::write_json(&target.join(payload::INSTALLED_MARKER),&json!({"product":lyric_core::brand::PRODUCT_ID,"version":payload::VERSION,"dataDirectory":data,"files":files,"installer":"Inno","uninstallKey":key}))?;

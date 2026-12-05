@@ -39,6 +39,7 @@ def check_center(binary_dir):
                               capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
     if renderer.returncode != 0 or renderer.stdout.strip() != b'DOTISLE_HARDWARE_RENDERER=1':
         raise RuntimeError('Center is missing the production MyGo renderer patch; run Go/settings-center/build.cmd')
+    return center
 
 
 def main():
@@ -55,7 +56,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    check_center(args.binary_dir)
+    center = check_center(args.binary_dir)
 
     from verify_lyrics_engine import verify as verify_lyrics_engine
     verify_lyrics_engine(args.binary_dir)
@@ -84,6 +85,7 @@ def main():
     for doc in ['README.md', 'GESTURE-TUTORIAL.md', 'NETEASE-SEEKFIX.md', 'CHANGELOG.md',
                 'LICENSE', 'FONT-NOTICE.md', 'THIRD-PARTY-NOTICES.md', 'REWRITE.md']:
         shutil.copy2(root / doc, runtime / doc)
+    (runtime / 'docs').mkdir(exist_ok=True)
     for doc in ['PLUGIN-DEVELOPMENT.md', 'UNIFIED-CONTROL-CENTER.md', 'DISCLAIMER.md',
                 'AI-QUOTA-NATIVE.md', 'NEKO-INTEGRATION.md']:
         shutil.copy2(root / 'docs' / doc, runtime / 'docs' / doc)

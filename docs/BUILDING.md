@@ -20,18 +20,13 @@ $env:DOTISLE_ZIG = 'C:/Tools/Zig/zig.exe'
 
 依赖已缓存时可加 `--offline`。该构建生成主程序、桌面 DLL、其他功能模块及安装/更新辅助程序，不再生成旧设置程序。
 
-然后在 Go 项目目录构建唯一控制中心，输出到同一 binary-dir：
+然后使用控制中心自带的完整 MyGo 构建脚本。它会检查 gofmt、准备原生渲染器模块、运行 go vet、构建 GUI 可执行文件，并执行全部包测试与硬件渲染回归：
 
 ```powershell
-Push-Location Go/settings-center
-$env:GOTOOLCHAIN = 'local'
-go test ./...
-go vet ./...
-go build -trimpath -ldflags '-s -w -H=windowsgui' -o ../../target/release/NekoControlCenter.Center.exe .
-Pop-Location
+& ./Go/settings-center/build.cmd
 ```
 
-若 `Go/settings-center/NekoControlCenter.Center.exe` 中还保留先前构建，打包前须同步为当前构建；脚本会拒绝两份文件哈希不同的输入。
+脚本输出 `Go/settings-center/NekoControlCenter.Center.exe`。打包前须将其复制到 `target/release/NekoControlCenter.Center.exe`；打包脚本会拒绝 binary-dir 中过期或非 MyGo 生产构建的控制中心。
 
 ## 测试与本地打包
 

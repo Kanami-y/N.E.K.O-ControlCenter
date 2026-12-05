@@ -34,7 +34,8 @@ def copy_runtime_assets(source, target, include_legacy_branding=True):
         omitted.update(legacy_branding)
     def ignore(directory, names):
         return {name for name in names
-                if name in omitted or (name.startswith('HarmonyOS_Sans_') and name.endswith('.ttf'))}
+                if name in omitted or (name.startswith('HarmonyOS_Sans_') and name.endswith('.ttf'))
+                or (not include_legacy_branding and name.startswith('DotIsle-Tray') and name.endswith('.ico'))}
     shutil.copytree(source, target, ignore=ignore)
 
 def main():

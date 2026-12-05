@@ -115,6 +115,10 @@ func waitNamedPipe(name string, ms uint32) bool {
 // pipeReadTimeout bounds one reply read; a stalled island must not freeze the pump.
 var pipeReadTimeout = 8 * time.Second
 
+// pipeConnectTimeout is budgeted separately for every identity. A missing new
+// pipe must not consume the legacy pipe's chance to accept the same request.
+var pipeConnectTimeout = 2 * time.Second
+
 // PumpTrace appends one pump diagnostic line when DOTISLE_TRACE_UI is set.
 func PumpTrace(format string, args ...any) {
 	if os.Getenv("DOTISLE_TRACE_UI") == "" {
@@ -173,9 +177,13 @@ func request(command string, value any) (map[string]any, error) {
 // tryPipe connects, writes one request line and reads one reply line. delivered
 // reports whether the request reached the server in full.
 func tryPipe(command string, value any) (map[string]any, bool, error) {
-	deadline := time.Now().Add(2 * time.Second)
+	return tryPipeCandidates(command, value, pipeCandidates())
+}
+
+func tryPipeCandidates(command string, value any, candidates []string) (map[string]any, bool, error) {
 	var last error
-	for _, pipe := range pipeCandidates() {
+	for _, pipe := range candidates {
+		deadline := time.Now().Add(pipeConnectTimeout)
 		out, connected, delivered, err := tryPipeOnce(`\\.\pipe\`+pipe, command, value, deadline)
 		if err == nil {
 			setActivePipe(pipe)
@@ -347,14 +355,11 @@ func DataDir(flag string) string {
 	return defaultDataDir(appdata)
 }
 
-// defaultDataDir adopts the new identity only after its directory exists. This
-// keeps upgrades on the old profile instead of opening an empty N.E.K.O profile.
+// defaultDataDir never adopts DotIsle/V3: the legacy uninstaller may delete
+// that tree while the new control center is still using it. Installed upgrades
+// copy legacy data into the new profile before writing the installation marker.
 func defaultDataDir(appdata string) string {
-	current := appdata + `\NekoControlCenter\V3`
-	if info, err := os.Stat(current); err == nil && info.IsDir() {
-		return current
-	}
-	return appdata + `\DotIsle\V3`
+	return appdata + `\NekoControlCenter\V3`
 }
 
 // openWake opens (or creates) the auto-reset wake event shared with the island.

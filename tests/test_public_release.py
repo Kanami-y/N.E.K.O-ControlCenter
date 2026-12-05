@@ -67,6 +67,33 @@ class PublicReleaseTests(unittest.TestCase):
             prepare(self.source, self.output, self.version)
         self.assertFalse(self.output.exists())
 
+    def test_legacy_compat_keeps_new_brand_ota_on_gitee(self):
+        new_prefix = f'NekoControlCenter-{self.version}'
+        for suffix in ('Setup.exe', 'Portable.7z', 'Source.zip', 'Notes.md'):
+            (self.source / f'{new_prefix}-{suffix}').write_bytes(
+                (self.source / f'DotIsle-{self.version}-{suffix}').read_bytes())
+        new_zip = f'{new_prefix}-Portable.zip'
+        (self.source / new_zip).write_bytes((self.source / self.zip_name).read_bytes())
+        new_checksum = f'{new_prefix}-SHA256.txt'
+        legacy_checksum = f'LyricIsland-{self.version}-SHA256.txt'
+        (self.source / new_checksum).write_text(f'{digest(self.source / new_zip)}  {new_zip}\n')
+        manifest = self.source / new_checksum
+        public = [f'{new_prefix}-{suffix}' for suffix in
+                  ('Setup.exe', 'Portable.7z', 'Source.zip', 'Notes.md')]
+        public += [new_zip, self.zip_name, legacy_checksum]
+        manifest.write_text(''.join(f'{digest(self.source / name)}  {name}\n'
+                                    for name in public if name != new_checksum))
+        mirror = self.root / 'gitee-new'
+        report = prepare(self.source, self.root / 'public-new', self.version, mirror)
+        expected = {new_zip, self.zip_name, new_checksum, legacy_checksum}
+        self.assertEqual(set(report['giteeKeep']), expected)
+        self.assertEqual({p.name for p in mirror.iterdir()}, expected)
+        self.assertEqual((mirror / new_checksum).read_text(),
+                         f'{digest(self.source / new_zip)}  {new_zip}\n')
+        self.assertEqual((mirror / legacy_checksum).read_text(),
+                         f'{digest(self.source / self.zip_name)}  {self.zip_name}\n')
+        self.assertEqual(digest(mirror / new_zip), digest(self.source / new_zip))
+
     def test_oversized_portable_is_not_published(self):
         portable = self.source / f'DotIsle-{self.version}-Portable.7z'
         portable.write_bytes(b'X' * 1024)

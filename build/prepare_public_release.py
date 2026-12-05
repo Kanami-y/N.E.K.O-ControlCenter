@@ -30,16 +30,16 @@ def prepare(directory, output, version, gitee_output=None):
         entries[match[2]] = match[1].lower()
     notes_name = f'{prefix}-Notes.md'
     public = [f'{prefix}-{suffix}' for suffix in ('Setup.exe', 'Portable.7z', 'Source.zip', 'Notes.md')]
-    ota_prefix = new_prefix if new_brand else f'LyricIsland-{version}'
-    ota_checksum = f'{ota_prefix}-SHA256.txt'
-    public.append(f'{ota_prefix}-Portable.zip')
-    if ota_checksum != manifest_name:
-        public.append(ota_checksum)
+    ota_prefixes = [new_prefix] if new_brand else [f'LyricIsland-{version}']
     legacy_checksum = f'LyricIsland-{version}-SHA256.txt'
     legacy_zip = f'LyricIsland-{version}-Portable.zip'
     if new_brand and {legacy_checksum, legacy_zip} <= entries.keys():
-        public += [legacy_zip, legacy_checksum]
-        ota_prefix = f'LyricIsland-{version}'
+        ota_prefixes.append(f'LyricIsland-{version}')
+    for ota_prefix in ota_prefixes:
+        ota_checksum = f'{ota_prefix}-SHA256.txt'
+        public.append(f'{ota_prefix}-Portable.zip')
+        if ota_checksum != manifest_name:
+            public.append(ota_checksum)
     for name in public:
         if entries.get(name) != digest(directory / name):
             raise ValueError('Unverified public asset: ' + name)
@@ -52,19 +52,28 @@ def prepare(directory, output, version, gitee_output=None):
     output.mkdir(parents=True)
     for name in public:
         shutil.copy2(directory / name, output / name)
-    ota_zip = f'{ota_prefix}-Portable.zip'
-    full_line = f'{entries[ota_zip]}  {ota_zip}\n'
-    (output / ota_checksum).write_text(full_line, encoding='ascii')
+    ota_names = []
+    for ota_prefix in ota_prefixes:
+        ota_checksum = f'{ota_prefix}-SHA256.txt'
+        ota_zip = f'{ota_prefix}-Portable.zip'
+        full_line = f'{entries[ota_zip]}  {ota_zip}\n'
+        (output / ota_checksum).write_text(full_line, encoding='ascii')
+        ota_names.append(ota_checksum)
+        ota_names.append(ota_zip)
     if gitee_output is not None:
         gitee_output.mkdir(parents=True)
-        shutil.copy2(output / ota_zip, gitee_output / ota_zip)
-        (gitee_output / ota_checksum).write_text(full_line, encoding='ascii')
+        for ota_prefix in ota_prefixes:
+            ota_checksum = f'{ota_prefix}-SHA256.txt'
+            ota_zip = f'{ota_prefix}-Portable.zip'
+            shutil.copy2(output / ota_zip, gitee_output / ota_zip)
+            (gitee_output / ota_checksum).write_text(
+                f'{entries[ota_zip]}  {ota_zip}\n', encoding='ascii')
     (output / manifest_name).write_text(''.join(f'{digest(output / name)}  {name}\n'
                                                for name in sorted(public) if name != manifest_name), encoding='ascii')
     keep = sorted(public + [manifest_name])
     return dict(success=True, version=version, keep=keep,
                 remove=sorted(p.name for p in directory.iterdir() if p.is_file() and p.name not in keep),
-                fullBundleOta=True, componentOta=False, giteeKeep=[ota_checksum, ota_zip],
+                fullBundleOta=True, componentOta=False, giteeKeep=ota_names,
                 manifestSha256=digest(output / manifest_name))
 
 

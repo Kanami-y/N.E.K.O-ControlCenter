@@ -5171,8 +5171,7 @@ impl App {
                 }
             }
             "openInstaller" => {
-                let setup = self.base.join(lyric_core::brand::SETUP_EXE);
-                let setup = if setup.is_file() { setup } else { self.base.join("N.E.K.O.Setup.exe") };
+                let setup = installer_path(&self.base);
                 match std::process::Command::new(setup)
                     .arg(format!("/MIGRATEDATA={}", self.data.display()))
                     .spawn()
@@ -8108,15 +8107,14 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             && !app.base.join("Portable.json").is_file()
             && !app.base.join("Installed.json").exists()
             && app.base.join("OtaInstall.json").exists()
-            && (app.base.join(lyric_core::brand::SETUP_EXE).exists() || app.base.join("N.E.K.O.Setup.exe").exists())
+            && installer_path(&app.base).exists()
         {
             let offered = app
                 .data
                 .join(format!("install-offer-{}.txt", DISPLAY_VERSION));
             if !offered.exists() {
                 let _ = std::fs::create_dir_all(&app.data);
-                let setup = app.base.join(lyric_core::brand::SETUP_EXE);
-                let setup = if setup.is_file() { setup } else { app.base.join("N.E.K.O.Setup.exe") };
+                let setup = installer_path(&app.base);
                 if std::process::Command::new(setup)
                     .arg(format!("/MIGRATEDATA={}", app.data.display()))
                     .spawn()
@@ -8265,6 +8263,15 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
 fn should_open_tutorial(demo: bool, test: bool, seen: bool) -> bool {
     !demo && !test && !seen
 }
+
+fn installer_path(base: &Path) -> PathBuf {
+    [lyric_core::brand::SETUP_EXE, "N.E.K.O.Setup.exe", "DotIsle.Setup.exe"]
+        .iter()
+        .map(|name| base.join(name))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| base.join(lyric_core::brand::SETUP_EXE))
+}
+
 #[cfg(test)]
 mod login_tests {
     #[test]
@@ -8275,6 +8282,28 @@ mod login_tests {
         assert!(!super::should_open_tutorial(false, true, false));
     }
 }
+
+#[cfg(test)]
+mod installer_tests {
+    use super::installer_path;
+
+    #[test]
+    fn installer_lookup_prefers_new_brand_and_falls_back_to_legacy_names() {
+        let root = std::env::temp_dir().join(format!("neko-installer-path-{}-{}",
+            std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(installer_path(&root), root.join(lyric_core::brand::SETUP_EXE));
+        std::fs::write(root.join("DotIsle.Setup.exe"), b"legacy").unwrap();
+        assert_eq!(installer_path(&root), root.join("DotIsle.Setup.exe"));
+        std::fs::write(root.join("N.E.K.O.Setup.exe"), b"previous").unwrap();
+        assert_eq!(installer_path(&root), root.join("N.E.K.O.Setup.exe"));
+        std::fs::write(root.join(lyric_core::brand::SETUP_EXE), b"new").unwrap();
+        assert_eq!(installer_path(&root), root.join(lyric_core::brand::SETUP_EXE));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
 fn main() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
