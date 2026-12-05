@@ -697,8 +697,9 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let directory =
-            std::env::temp_dir().join(format!("neko-ipc-test-{}-{nonce}", std::process::id()));
+        // macOS temp_dir can already exceed the 104-byte Unix socket limit.
+        let directory = std::path::PathBuf::from("/tmp")
+            .join(format!("ncc-ipc-{}-{nonce}", std::process::id()));
         fs_create_private(&directory);
         let path = directory.join(SOCKET_FILENAME);
         let listener = IpcListener::bind_at(&path).unwrap();
