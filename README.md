@@ -57,6 +57,22 @@ Windows 10 / 11 · x64 · 原生桌面应用
 
 </details>
 
+## Linux / macOS（跨平台预览）
+
+跨平台版本在 `feat/cross-platform-tauri` 分支开发，使用 Tauri 2 与静态前端，并放在独立的 `tauri/` Cargo workspace 中。现有 Windows 程序、`windows-release.yml`、Rust workspace、DLL 模块和 Windows 更新流程保持不变。
+
+| 平台 | 原生 CI 环境 | 预览包 |
+| --- | --- | --- |
+| Linux x86_64 | `ubuntu-22.04` | `.deb`、`.AppImage` |
+| Linux arm64 | `ubuntu-24.04-arm` | `.deb`、`.AppImage` |
+| macOS arm64 | `macos-14` | `.app`、`.dmg`（ad-hoc 签名） |
+
+第一版**不是 Windows 功能的 1:1 移植**。控制中心核心状态、待办、专注、历史和设置跨平台提供；桌面组件、Windows 通知监听、OSD、蓝牙以及 DLL 热更新按平台能力降级或暂不可用。Linux/macOS 预览产物由 [跨平台构建工作流](.github/workflows/cross-platform.yml) 上传为 Actions artifacts，不代表已经正式发布。
+
+架构、能力矩阵、数据目录、IPC、构建打包、签名校验与回滚说明见 [跨平台文档](docs/CROSS-PLATFORM.md)。
+
+跨平台预览的安全边界：IPC 单连接总 deadline 为 15 秒、最多同时处理 32 个连接；待办最多 4096 条、本地状态 JSON 上限 1 MiB。更新只信任官方发布响应中的 SHA-256，校验后仅暂存，不自动执行或安装。
+
 ## 正式版与测试版更新
 
 在 **控制中心 → 设置 → 关于与更新** 中检查更新和切换通道：

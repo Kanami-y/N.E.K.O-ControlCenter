@@ -1,0 +1,29 @@
+[package]
+name = "neko-control-center-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Tauri 2 desktop shell for the portable N.E.K.O control center"
+
+[dependencies]
+neko-control-center-core = { workspace = true }
+neko-control-center-services = { workspace = true }
+neko-control-center-media = { workspace = true }
+chrono = { workspace = true }
+open = "5"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tauri = { workspace = true }
+tauri-runtime = { workspace = true }
+tauri-runtime-wry = { workspace = true }
+tauri-utils = { workspace = true }
+tauri-plugin-single-instance = "2"
+
+[build-dependencies]
+tauri-build = { version = "=2.5.2", features = [] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = []

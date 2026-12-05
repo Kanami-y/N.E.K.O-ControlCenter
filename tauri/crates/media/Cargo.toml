@@ -1,0 +1,22 @@
+[package]
+name = "neko-control-center-media"
+version = "5.4.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "Cross-platform now-playing models and bounded media adapters for N.E.K.O"
+authors = ["N.E.K.O contributors"]
+
+[dependencies]
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+thiserror = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+url = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# zbus 4 keeps the workspace's Rust 1.85 floor; zbus 5 requires newer Rust.
+zbus = { version = "4.0.1", default-features = false, features = ["tokio"] }
+
+[dev-dependencies]
+serde_json = "1"

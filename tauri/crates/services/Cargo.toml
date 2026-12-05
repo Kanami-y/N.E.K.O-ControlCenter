@@ -1,0 +1,27 @@
+[package]
+name = "neko-control-center-services"
+version = "5.4.0"
+edition = "2021"
+license = "MIT"
+description = "Portable N.E.K.O business services"
+
+[dependencies]
+neko-control-center-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "json"] }
+tokio-rustls = "0.26"
+rustls-pki-types = "1"
+rustls-native-certs = "0.7"
+mailparse = "0.16"
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+thiserror = "2"
+regex = "1"
+url = "2"
+tempfile = "3"
+dirs = "6"
+tokio = { version = "1", features = ["net", "io-util", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "sync", "time"] }
