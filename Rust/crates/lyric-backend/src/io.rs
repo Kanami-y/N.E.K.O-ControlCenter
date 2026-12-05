@@ -25,11 +25,9 @@ impl SettingsWake{
 }
 impl Drop for SettingsWake{fn drop(&mut self){unsafe{for handle in &self.handles{let _=windows::Win32::Foundation::CloseHandle(*handle);}}}}
 pub fn data_directory()->PathBuf{
-    let app_data=PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default());
-    let current=app_data.join(lyric_core::brand::DATA_DIRECTORY);
-    let legacy=app_data.join(lyric_core::brand::LEGACY_DATA_DIRECTORY);
-    if current.is_dir()||!legacy.is_dir(){current}else{legacy}
+    data_directory_under(&PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()))
 }
+fn data_directory_under(app_data:&Path)->PathBuf{app_data.join(lyric_core::brand::DATA_DIRECTORY)}
 pub fn read_settings(path:&Path)->Value{
     if std::fs::metadata(path).is_ok_and(|m|m.len()<=1024*1024){if let Ok(file)=std::fs::File::open(path){if let Ok(value)=serde_json::from_reader(file){return value}}}
     serde_json::json!({})
@@ -150,4 +148,5 @@ pub fn log(directory:&Path,category:&str,message:&str){
 #[cfg(test)]mod log_tests{use super::*;
 #[test]fn redacts_secrets_and_limits_each_event(){let s=redact("access_token=abc cookie=x https://example.com/a?token=hidden\nnext");assert!(!s.contains("abc"));assert!(!s.contains("hidden"));assert!(!s.contains('\n'));assert_eq!(redact(&"x".repeat(10000)).len(),4096);}
 #[test]fn bounds_owned_logs_and_keeps_other_files(){let dir=std::env::temp_dir().join(format!("dotisle-log-budget-{}",std::process::id()));std::fs::create_dir_all(&dir).unwrap();for i in 0..15{std::fs::write(dir.join(format!("app_debug-test.{i}.log")),"test").unwrap();}std::fs::write(dir.join("user.txt"),"keep").unwrap();prune(&dir);assert!(std::fs::read_dir(&dir).unwrap().count()<=9);assert!(dir.join("user.txt").exists());let _=std::fs::remove_dir_all(dir);}
+#[test]fn default_data_directory_never_reuses_legacy_profile(){let root=std::env::temp_dir().join(format!("dotisle-data-default-{}",std::process::id()));let _=std::fs::remove_dir_all(&root);std::fs::create_dir_all(root.join("DotIsle/V3")).unwrap();assert_eq!(data_directory_under(&root),root.join(lyric_core::brand::DATA_DIRECTORY));std::fs::remove_dir_all(root).unwrap();}
 }

@@ -10,6 +10,22 @@ from package_release import archive, copy_runtime_assets, sha, write_runtime_inv
 
 
 class RuntimePackageTests(unittest.TestCase):
+    def test_release_asset_copy_omits_legacy_tray_icons_unless_compat(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            source = root / 'source'
+            names = ['DotIsle-Tray.ico', 'DotIsle-Tray-Dark.ico', 'NekoControlCenter-Tray.ico']
+            for name in names:
+                file = source / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(name.encode())
+            standard = root / 'standard'
+            compat = root / 'compat'
+            copy_runtime_assets(source, standard, include_legacy_branding=False)
+            copy_runtime_assets(source, compat, include_legacy_branding=True)
+            self.assertEqual({p.name for p in standard.iterdir()}, {'NekoControlCenter-Tray.ico'})
+            self.assertEqual({p.name for p in compat.iterdir()}, set(names))
+
     def test_omit_archival_assets_but_keep_fonts_and_verify_ota_files(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

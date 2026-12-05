@@ -124,13 +124,9 @@ impl Default for Background {
 }
 pub fn data_dir() -> PathBuf {
     let app_data = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default());
-    let current = app_data.join("NekoControlCenter/V3");
-    let legacy = app_data.join("DotIsle/V3");
-    if current.is_dir() || !legacy.is_dir() {
-        current
-    } else {
-        legacy
-    }
+    // The legacy uninstaller owns DotIsle/V3 and may delete it. Keep V3
+    // preferences under the new identity even before the directory exists.
+    app_data.join("NekoControlCenter/V3")
 }
 pub fn import_legacy(source: &Path, dest: &Path) -> Result<Preferences, String> {
     for name in ["preferences.json", "todos.json", "timers.json"] {

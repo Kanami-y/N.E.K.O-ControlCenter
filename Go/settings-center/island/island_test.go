@@ -105,6 +105,36 @@ func TestEchoPipeRoundTripOverlapped(t *testing.T) {
 	}
 }
 
+func TestEachPipeCandidateGetsItsOwnConnectTimeout(t *testing.T) {
+	first := fmt.Sprintf("LyricIsland.Native.Settings.test.missing-%d", time.Now().UnixNano())
+	second := fmt.Sprintf("LyricIsland.Native.Settings.test.delayed-%d", time.Now().UnixNano())
+	h := createTestPipe(t, `\\.\pipe\`+second)
+	old := pipeConnectTimeout
+	pipeConnectTimeout = 120 * time.Millisecond
+	t.Cleanup(func() { pipeConnectTimeout = old; setActivePipe("") })
+	delay := 2 * pipeConnectTimeout
+	time.AfterFunc(delay, func() {
+		if err := windows.ConnectNamedPipe(h, nil); err != nil && err != windows.ERROR_PIPE_CONNECTED {
+			return
+		}
+		buf := make([]byte, 4096)
+		var read uint32
+		if windows.ReadFile(h, buf, &read, nil) != nil {
+			return
+		}
+		response := []byte("{\"success\":true}\n")
+		var written uint32
+		_ = windows.WriteFile(h, response, &written, nil)
+	})
+	out, delivered, err := tryPipeCandidates("state", nil, []string{first, second})
+	if err != nil || !delivered {
+		t.Fatalf("second candidate lost its independent timeout: delivered=%v err=%v", delivered, err)
+	}
+	if out["success"] != true {
+		t.Fatalf("unexpected reply: %v", out)
+	}
+}
+
 // The same deadline must cover writes: a connected server which stops reading
 // can otherwise block before the client ever reaches its bounded reply read.
 func TestSilentPipeServerWriteTimesOut(t *testing.T) {
@@ -148,18 +178,21 @@ func TestSameDataDirNormalizesPortablePaths(t *testing.T) {
 	}
 }
 
-func TestDefaultDataDirAdoptsExistingNewProfileOnly(t *testing.T) {
+func TestDefaultDataDirNeverAdoptsLegacyProfile(t *testing.T) {
 	root := t.TempDir()
 	oldPath := root + `\DotIsle\V3`
 	newPath := root + `\NekoControlCenter\V3`
 	if got := defaultDataDir(root); got != oldPath {
-		t.Fatalf("missing profiles must keep the legacy path: %q", got)
+		t.Fatalf("missing profiles must use the isolated new path: %q", got)
 	}
 	if err := os.MkdirAll(oldPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if got := defaultDataDir(root); got != oldPath {
-		t.Fatalf("legacy profile must remain active before migration: %q", got)
+		t.Fatalf("legacy profile must not be reused: %q", got)
+	}
+	if got := defaultDataDir(root); got != newPath {
+		t.Fatalf("legacy profile must not redirect the new identity: %q", got)
 	}
 	if err := os.MkdirAll(newPath, 0o700); err != nil {
 		t.Fatal(err)

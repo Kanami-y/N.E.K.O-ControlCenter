@@ -21,7 +21,17 @@ pub struct Running {
 }
 
 pub fn pipe_name() -> String {
-    std::env::var("LYRICISLAND_TEST_PIPE").ok().filter(|value| !value.is_empty()).unwrap_or_else(|| DEFAULT_PIPE.into())
+    pipe_candidates().into_iter().next().unwrap_or_else(|| DEFAULT_PIPE.into())
+}
+
+pub fn pipe_candidates() -> Vec<String> {
+    pipe_candidates_for(std::env::var("LYRICISLAND_TEST_PIPE").ok().filter(|value| !value.is_empty()))
+}
+
+fn pipe_candidates_for(test: Option<String>) -> Vec<String> {
+    test.map(|pipe| vec![pipe]).unwrap_or_else(|| {
+        vec![DEFAULT_PIPE.into(), lyric_core::brand::LEGACY_SETTINGS_PIPE.into()]
+    })
 }
 
 pub fn default_install_folder() -> PathBuf {
@@ -34,23 +44,25 @@ pub fn default_install_folder() -> PathBuf {
 }
 
 pub fn stop_running(only_target: Option<&Path>) -> Option<Running> {
-    let pipe = pipe_name();
-    let state = win::pipe_request(&pipe, &json!({"version": 1, "command": "state"}), Duration::from_millis(600)).ok()?;
-    let pid = state["processId"].as_u64()? as u32;
-    let exe = win::process_image(pid)?;
-    if let Some(only) = only_target {
-        if !paths::starts_with_path(&exe, only) { return None; }
-    }
-    let mut data = state["dataDirectory"].as_str().filter(|text| !text.is_empty()).map(PathBuf::from);
-    if data.is_none() {
-        if let Some(directory) = exe.parent() {
-            let candidate = directory.join("Data");
-            if candidate.join("settings.json").is_file() { data = Some(candidate); }
+    for pipe in pipe_candidates() {
+        let Ok(state) = win::pipe_request(&pipe, &json!({"version": 1, "command": "state"}), Duration::from_millis(600)) else { continue };
+        let Some(pid) = state["processId"].as_u64().map(|pid| pid as u32) else { continue };
+        let Some(exe) = win::process_image(pid) else { continue };
+        if let Some(only) = only_target {
+            if !paths::starts_with_path(&exe, only) { continue; }
         }
+        let mut data = state["dataDirectory"].as_str().filter(|text| !text.is_empty()).map(PathBuf::from);
+        if data.is_none() {
+            if let Some(directory) = exe.parent() {
+                let candidate = directory.join("Data");
+                if candidate.join("settings.json").is_file() { data = Some(candidate); }
+            }
+        }
+        updater::stop_app(&pipe).ok()?;
+        updater::wait(pid as i32).ok()?;
+        return Some(Running { exe, data: data.unwrap_or_default() });
     }
-    updater::stop_app(&pipe).ok()?;
-    updater::wait(pid as i32).ok()?;
-    Some(Running { exe, data: data.unwrap_or_default() })
+    None
 }
 
 pub fn reject_links(root: &Path) -> Result<()> {
@@ -166,6 +178,15 @@ pub fn copy_data(source: &Path, target: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub fn migrate_data(source: &Path, data: &Path) -> Result<()> {
+    if !source.exists() || paths::same_path(source, data) { return Ok(()); }
+    if data.join("settings.json").exists() {
+        copy_data(source, &data.join("MigrationBackups").join(paths::local_stamp(false)))
+    } else {
+        copy_data(source, data)
+    }
 }
 
 pub fn stop_owned_programs(target: &Path) -> Result<()> {
@@ -415,7 +436,10 @@ pub fn install(requested: &str, launch: bool, register_target: bool, migration: 
     let mut data = paths::owned_data_default();
     if target.join(payload::INSTALLED_MARKER).is_file() {
         if let Ok(marker) = payload::read_marker(&target) {
-            if let Some(existing) = payload::marker_data(&marker) { data = paths::full_path(existing)?; }
+            if let Some(existing) = payload::marker_data(&marker) {
+                let existing = paths::full_path(existing)?;
+                data = paths::isolated_data_target(&existing).unwrap_or(existing);
+            }
         }
     }
     if !register_target { data = scratch.join("test-data"); }
@@ -428,15 +452,12 @@ pub fn install(requested: &str, launch: bool, register_target: bool, migration: 
     std::fs::write(&probe, [])?;
     std::fs::remove_file(&probe)?;
     let previous = stop_running(None);
-    let migration = migration.map(Path::to_path_buf).or_else(|| previous.as_ref().map(|running| running.data.clone()));
+    let mut migration = migration.map(Path::to_path_buf).or_else(|| previous.as_ref().map(|running| running.data.clone()));
+    if migration.is_none() && paths::same_path(&data, &paths::owned_data_default()) {
+        migration = paths::legacy_data_source();
+    }
     let outcome = (|| -> Result<()> {
-        if let Some(source) = migration.as_ref().filter(|source| source.exists()) {
-            if data.join("settings.json").is_file() && !paths::same_path(source, &data) {
-                copy_data(source, &data.join("MigrationBackups").join(paths::local_stamp(false)))?;
-            } else {
-                copy_data(source, &data)?;
-            }
-        }
+        if let Some(source) = migration.as_ref() { migrate_data(source, &data)?; }
         if register_target {
             stop_owned_programs(&target)?;
             mark_data_owner(&data, &target)?;
@@ -507,6 +528,40 @@ mod tests {
     fn test_key(name: &str) -> (Key, String) {
         let path = format!(r"Software\DotIsle\InstallerTests\{name}-{}", paths::unique_suffix());
         (Key::create(&path).unwrap(), path)
+    }
+
+    #[test]
+    fn settings_pipe_candidates_keep_new_identity_first_and_legacy_fallback() {
+        assert_eq!(pipe_candidates_for(None), vec![
+            lyric_core::brand::SETTINGS_PIPE.to_string(),
+            lyric_core::brand::LEGACY_SETTINGS_PIPE.to_string(),
+        ]);
+        assert_eq!(pipe_candidates_for(Some("LyricIsland.Settings.test.custom".into())),
+                   vec!["LyricIsland.Settings.test.custom".to_string()]);
+    }
+
+    #[test]
+    fn legacy_migration_is_a_copy_and_never_overwrites_new_settings() {
+        let root = scratch("migration");
+        let legacy = root.join("DotIsle");
+        let current = root.join("NekoControlCenter");
+        std::fs::create_dir_all(legacy.join("V3")).unwrap();
+        std::fs::write(legacy.join("settings.json"), "legacy settings").unwrap();
+        std::fs::write(legacy.join("V3/preferences.json"), "legacy prefs").unwrap();
+        migrate_data(&legacy, &current).unwrap();
+        assert_eq!(std::fs::read_to_string(current.join("settings.json")).unwrap(), "legacy settings");
+        assert_eq!(std::fs::read_to_string(current.join("V3/preferences.json")).unwrap(), "legacy prefs");
+        assert!(legacy.join("settings.json").is_file());
+        std::fs::write(current.join("settings.json"), "new settings").unwrap();
+        migrate_data(&legacy, &current).unwrap();
+        assert_eq!(std::fs::read_to_string(current.join("settings.json")).unwrap(), "new settings");
+        let backups = std::fs::read_dir(current.join("MigrationBackups")).unwrap()
+            .map(|entry| entry.unwrap().path()).collect::<Vec<_>>();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(std::fs::read_to_string(backups[0].join("settings.json")).unwrap(), "legacy settings");
+        std::fs::remove_dir_all(&legacy).unwrap();
+        assert_eq!(std::fs::read_to_string(current.join("settings.json")).unwrap(), "new settings");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

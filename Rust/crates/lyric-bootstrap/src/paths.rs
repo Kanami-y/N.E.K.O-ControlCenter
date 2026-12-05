@@ -87,9 +87,37 @@ pub fn protected_folders() -> Vec<PathBuf> {
 }
 
 pub fn owned_data_default() -> PathBuf {
-    let current = app_data().join(lyric_core::brand::DATA_DIRECTORY);
+    app_data().join(lyric_core::brand::DATA_DIRECTORY)
+}
+
+/// The legacy uninstaller may remove the whole DotIsle profile. New builds must
+/// never keep writing there, including when an old Installed.json points into it.
+pub fn isolated_data_target(source: &Path) -> Option<PathBuf> {
+    isolated_data_target_under(&app_data(), source)
+}
+
+fn isolated_data_target_under(appdata: &Path, source: &Path) -> Option<PathBuf> {
+    let path_text = |path: &Path| path.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_owned();
+    let legacy = path_text(&appdata.join(lyric_core::brand::LEGACY_DATA_DIRECTORY));
+    let source = path_text(source);
+    let source_parts = source.split('\\').collect::<Vec<_>>();
+    let legacy_parts = legacy.split('\\').collect::<Vec<_>>();
+    if source_parts.len() < legacy_parts.len()
+        || !source_parts[..legacy_parts.len()].iter().zip(&legacy_parts)
+            .all(|(left, right)| left.eq_ignore_ascii_case(right))
+    {
+        return None;
+    }
+    let mut target = appdata.join(lyric_core::brand::DATA_DIRECTORY);
+    for part in &source_parts[legacy_parts.len()..] {
+        if !part.is_empty() { target.push(part); }
+    }
+    Some(target)
+}
+
+pub fn legacy_data_source() -> Option<PathBuf> {
     let legacy = app_data().join(lyric_core::brand::LEGACY_DATA_DIRECTORY);
-    if current.is_dir() || !legacy.is_dir() { current } else { legacy }
+    legacy.is_dir().then_some(legacy)
 }
 
 pub fn local_stamp(compact: bool) -> String {
@@ -169,6 +197,21 @@ mod tests {
         assert!(safe_child(&root, "C:\\Windows\\evil").is_err());
         assert!(safe_child(&root, "Assets/icon.bin").is_ok());
         assert!(safe_child(&root, "a/../b").is_ok());
+    }
+
+    #[test]
+    fn legacy_profiles_migrate_outside_the_old_uninstaller_scope() {
+        let appdata = Path::new(r"C:\Users\A\AppData\Roaming");
+        let current = appdata.join(lyric_core::brand::DATA_DIRECTORY);
+        assert_eq!(isolated_data_target_under(appdata, &appdata.join("DotIsle")), Some(current.clone()));
+        assert_eq!(isolated_data_target_under(appdata, &appdata.join("DotIsle/V3")), Some(current.join("V3")));
+        assert_eq!(isolated_data_target_under(appdata, &appdata.join("DotIsle/Profiles/Work")),
+                   Some(current.join("Profiles/Work")));
+        assert_eq!(isolated_data_target_under(appdata, Path::new(r"c:\users\a\appdata\roaming\dotisle\v3")),
+                   Some(current.join("V3")));
+        assert_eq!(isolated_data_target_under(appdata, &current), None);
+        assert_eq!(isolated_data_target_under(appdata, Path::new(r"D:\Personal\DotIsle")), None);
+        assert_eq!(isolated_data_target_under(appdata, &appdata.join("DotIsleOther")), None);
     }
 
     #[test]

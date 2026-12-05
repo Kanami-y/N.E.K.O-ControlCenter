@@ -1,6 +1,6 @@
 # 第三方组件与许可
 
-本文件对应点屿 5.2.9 随附组件。项目自有源码的 MIT 许可见根目录 LICENSE，Copyright (c) 2026 Heiamer；以下依赖分别遵循各自许可。其他锁定依赖见 Rust/Cargo.lock。
+本文件对应点屿 5.4.0 随附组件。项目自有源码的 MIT 许可见根目录 LICENSE，Copyright (c) 2026 Heiamer；以下依赖分别遵循各自许可。其他锁定依赖见 Rust/Cargo.lock。
 
 ## 1. 当前歌词实现
 
