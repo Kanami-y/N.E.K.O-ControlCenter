@@ -23,6 +23,9 @@ pub use model::{
     PlaybackStatus,
 };
 
+#[cfg(target_os = "macos")]
+pub use macos::MacOsMediaController;
+
 #[cfg(target_os = "linux")]
 pub use mpris::{
     MprisChange, MprisController, MprisListOutcome, MprisOptions, MprisPlayerDiagnostic,
