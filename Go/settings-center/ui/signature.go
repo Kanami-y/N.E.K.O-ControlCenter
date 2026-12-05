@@ -413,7 +413,7 @@ func (a *App) drawSignature(c *ui.Context, x, y, w, h float32, elapsed float64, 
 		return
 	}
 	t := elapsed / sigSlow()
-	macroT := sigEaseOutCubic(clampF64(t/0.85, 0, 1))
+	macroT := sigEaseOutCubic(clampF64(t/0.30, 0, 1))
 	macroScale := float32(0.965 + 0.035*macroT)
 	macroY := float32(5 * (1 - macroT))
 	if t > sigWrite+sigHold {
