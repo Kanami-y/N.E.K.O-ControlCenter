@@ -105,8 +105,8 @@ pub fn extract_update(zip: &Path, stage: &Path, version: &str) -> Result<PathBuf
     let mut reader = ZipReader::open(zip)?;
     let current_prefix = format!("NekoControlCenter-{version}/");
     let legacy_prefix = format!("LyricIsland-{version}/");
-    let prefix = if reader.entries.iter().any(|entry| entry.name.starts_with(&current_prefix)) { current_prefix }
-        else if reader.entries.iter().any(|entry| entry.name.starts_with(&legacy_prefix)) { legacy_prefix }
+    let prefix = if reader.entries().iter().any(|entry| entry.name.starts_with(&current_prefix)) { current_prefix }
+        else if reader.entries().iter().any(|entry| entry.name.starts_with(&legacy_prefix)) { legacy_prefix }
         else { return Err(Error("更新包目录无效".into())) };
     let mut files = std::collections::BTreeMap::new();
     let mut seen = HashSet::new();
