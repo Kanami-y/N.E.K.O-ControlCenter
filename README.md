@@ -65,7 +65,7 @@ Windows 10 / 11 · x64 · 原生桌面应用
 | --- | --- | --- |
 | Linux x86_64 | `ubuntu-22.04` | `.deb`、`.AppImage` |
 | Linux arm64 | `ubuntu-24.04-arm` | `.deb`、`.AppImage` |
-| macOS x86_64 | `macos-14` | `.app`、`.dmg`（ad-hoc 签名） |
+| macOS arm64 | `macos-15` | `.app`、`.dmg`（ad-hoc 签名） |
 
 第一版**不是 Windows 功能的 1:1 移植**。控制中心核心状态、待办、专注、历史和设置跨平台提供；桌面组件、Windows 通知监听、OSD、蓝牙以及 DLL 热更新按平台能力降级或暂不可用。Linux/macOS 预览产物由 [跨平台构建工作流](.github/workflows/cross-platform.yml) 上传为 Actions artifacts，不代表已经正式发布。
 

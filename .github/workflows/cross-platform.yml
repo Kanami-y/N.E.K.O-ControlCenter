@@ -35,12 +35,12 @@ jobs:
             expected_arch: aarch64
             bundles: appimage,deb
             artifact: neko-control-center-linux-arm64
-          - name: macOS x86_64
-            os: macos-14
-            target: x86_64-apple-darwin
-            expected_arch: x86_64
+          - name: macOS arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            expected_arch: arm64
             bundles: app,dmg
-            artifact: neko-control-center-macos-x86_64
+            artifact: neko-control-center-macos-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

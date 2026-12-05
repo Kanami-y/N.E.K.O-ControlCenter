@@ -181,7 +181,7 @@ Windows 兼容层的 `moduleReady`、`moduleErrors` 和 `softwareUpdate` 是状�
 | --- | --- | --- | --- |
 | Linux x86_64 | `ubuntu-22.04` | `x86_64-unknown-linux-gnu` | `.deb`、`.AppImage` |
 | Linux arm64 | `ubuntu-24.04-arm` | `aarch64-unknown-linux-gnu` | `.deb`、`.AppImage` |
-| macOS x86_64 | `macos-14` | `x86_64-apple-darwin` | `.app`、`.dmg` |
+| macOS arm64 | `macos-15` | `aarch64-apple-darwin` | `.app`、`.dmg` |
 
 工作流会执行 `uname -m` 架构断言。若 GitHub 的 runner 标签映射发生变化，job 会明确失败，而不会静默产出错误架构。`macos-14` 作为当前使用的常见稳定标签；组织或 GitHub 变更标签时，应同步更新矩阵和本文，且必须保持原生 arm64。
 
@@ -312,7 +312,7 @@ sha256sum -c SHA256SUMS
       "minimumOs": "Ubuntu 22.04"
     },
     {
-      "target": "x86_64-apple-darwin",
+      "target": "aarch64-apple-darwin",
       "kind": "dmg",
       "url": "https://example.invalid/releases/5.4.0/NekoControlCenter-5.4.0-arm64.dmg",
       "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
