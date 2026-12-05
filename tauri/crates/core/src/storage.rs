@@ -305,8 +305,12 @@ impl Storage {
         let imported: Settings = serde_json::from_value(raw)?;
         let imported = imported.migrate()?;
         self.backup_settings("before-import")?;
+        let previous = self.settings.clone();
         self.settings = imported;
-        write_json_atomic(&self.data.settings_path(), &self.settings)?;
+        if let Err(error) = write_json_atomic(&self.data.settings_path(), &self.settings) {
+            self.settings = previous;
+            return Err(error);
+        }
         let now = Utc::now().timestamp();
         self.record_history(
             HistoryKind::SettingsChanged,
@@ -634,6 +638,24 @@ mod tests {
             .import_settings(exported.to_string_lossy().into())
             .unwrap();
         assert_eq!(storage.settings.appearance.accent_color, "#112233");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_import_restores_in_memory_settings() {
+        let root = temp_dir("import-rollback");
+        let data = DataDirectory { root: root.clone() };
+        let mut storage = Storage::open(data.clone()).unwrap();
+        storage.settings.appearance.accent_color = "#112233".into();
+        let exported = storage.export_settings(None).unwrap();
+        storage.settings.appearance.accent_color = "#445566".into();
+        fs::remove_file(data.settings_path()).unwrap();
+        fs::create_dir(data.settings_path()).unwrap();
+
+        assert!(storage
+            .import_settings(exported.to_string_lossy().into())
+            .is_err());
+        assert_eq!(storage.settings.appearance.accent_color, "#445566");
         fs::remove_dir_all(root).unwrap();
     }
 

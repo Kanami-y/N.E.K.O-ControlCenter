@@ -156,11 +156,22 @@ pub fn get_quota_catalog() -> Result<Value, String> {
 pub async fn get_media_capabilities() -> Result<Value, String> {
     #[cfg(target_os = "linux")]
     let capabilities = match neko_control_center_media::MprisController::connect().await {
-        Ok(controller) => controller.capabilities(),
+        Ok(controller) => match controller.list().await {
+            Ok(sessions) if !sessions.is_empty() => controller.capabilities(),
+            _ => neko_control_center_media::ControllerCapabilities::default(),
+        },
         Err(_) => neko_control_center_media::ControllerCapabilities::default(),
     };
     #[cfg(target_os = "macos")]
-    let capabilities = neko_control_center_media::MacOsMediaController::new().capabilities();
+    let capabilities = match neko_control_center_media::MacOsMediaController::new()
+        .list()
+        .await
+    {
+        Ok(sessions) if !sessions.is_empty() => {
+            neko_control_center_media::MacOsMediaController::new().capabilities()
+        }
+        _ => neko_control_center_media::ControllerCapabilities::default(),
+    };
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let capabilities = neko_control_center_media::ControllerCapabilities::default();
     serde_json::to_value(capabilities).map_err(|error| error.to_string())

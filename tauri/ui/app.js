@@ -702,7 +702,7 @@
       const result = await invoke("check_updates");
       $("#update-status").textContent = result.reason || (result.update_available ? "发现新版本" : "当前已是最新 stable 版本");
       const release = result.latest;
-      $("#update-result").innerHTML = release ? `<strong>${escapeHtml(release.tag_name)} · ${escapeHtml(release.name || "官方发布")}</strong><p>${escapeHtml((release.body || "").slice(0, 240))}</p><div class="asset-list">${release.assets.filter((asset) => /\.(appimage|deb|dmg|tar\.gz|exe|msi)$/i.test(asset.name)).map((asset) => `<div class="asset-row"><span title="${escapeHtml(asset.browser_download_url)}">${escapeHtml(asset.name)} · ${formatBytes(asset.size)}</span><button class="button secondary" data-download="${escapeHtml(asset.browser_download_url)}" data-digest="${escapeHtml(asset.digest || "")}">校验并下载</button></div>`).join("")}</div><p class="fine-print">下载仅暂存到数据目录；应用不会自动执行或覆盖当前安装。</p>` : "<p>没有可用发布信息。</p>";
+      $("#update-result").innerHTML = release ? `<strong>${escapeHtml(release.tag_name)} · ${escapeHtml(release.name || "官方发布")}</strong><p>${escapeHtml((release.body || "").slice(0, 240))}</p><div class="asset-list">${release.assets.filter((asset) => /\.(appimage|deb|dmg|tar\.gz|exe|msi)$/i.test(asset.name)).map((asset) => `<div class="asset-row"><span title="${escapeHtml(asset.browser_download_url)}">${escapeHtml(asset.name)} · ${formatBytes(asset.size)}</span><button class="button secondary" data-download="${escapeHtml(asset.browser_download_url)}" data-digest="${escapeHtml(asset.digest || "")}" ${asset.digest ? "" : "disabled title=\"官方发布未提供 SHA-256，无法安全下载\""}>校验并下载</button></div>`).join("")}</div><p class="fine-print">下载仅暂存到数据目录；应用不会自动执行或覆盖当前安装。</p>` : "<p>没有可用发布信息。</p>";
     } catch (error) {
       $("#update-status").textContent = "检查失败";
       $("#update-result").innerHTML = `<p>${escapeHtml(errorMessage(error))}</p>`;
@@ -717,14 +717,8 @@
     let expected = button.dataset.digest || null;
     if (expected && !/^sha256:[0-9a-f]{64}$/i.test(expected)) expected = null;
     if (!expected) {
-      const entered = await askText({
-        title: "输入可信 SHA-256",
-        description: "官方发布没有提供可信摘要。请从可信渠道获取该资产的 64 位十六进制 SHA-256；未知时请取消。",
-        confirmText: "校验并下载",
-      });
-      if (!entered) return;
-      if (!/^[0-9a-f]{64}$/i.test(entered)) { toast("SHA-256 必须是 64 位十六进制字符", "error"); return; }
-      expected = entered;
+      toast("官方发布未提供 SHA-256，无法安全下载", "error");
+      return;
     }
     button.disabled = true;
     button.textContent = "下载校验中…";

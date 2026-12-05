@@ -12,7 +12,6 @@ pub const MAX_UPDATE_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_RELEASE_JSON_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ReleaseAsset {
     pub name: String,
     pub browser_download_url: String,
@@ -21,13 +20,14 @@ pub struct ReleaseAsset {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ReleaseInfo {
     pub tag_name: String,
-    pub name: String,
+    #[serde(default)]
+    pub name: Option<String>,
     pub html_url: String,
     pub published_at: Option<String>,
-    pub body: String,
+    #[serde(default)]
+    pub body: Option<String>,
     pub assets: Vec<ReleaseAsset>,
     pub prerelease: bool,
     pub draft: bool,
@@ -322,6 +322,36 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn parses_real_github_release_shape() {
+        let payload = json!({
+            "url": "https://api.github.com/repos/Kanami-y/N.E.K.O-ControlCenter/releases/1",
+            "assets_url": "https://api.github.com/repos/Kanami-y/N.E.K.O-ControlCenter/releases/1/assets",
+            "html_url": "https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.4.0",
+            "id": 1,
+            "author": {"login": "Kanami-y", "id": 1},
+            "tag_name": "v5.4.0",
+            "name": null,
+            "body": null,
+            "published_at": null,
+            "prerelease": false,
+            "draft": false,
+            "assets": [{
+                "url": "https://api.github.com/repos/Kanami-y/N.E.K.O-ControlCenter/releases/assets/1",
+                "id": 1,
+                "name": "N.E.K.O-ControlCenter-5.4.0-linux-arm64.AppImage",
+                "browser_download_url": "https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/v5.4.0/example.AppImage",
+                "size": 1,
+                "digest": null
+            }]
+        });
+        let release: ReleaseInfo = serde_json::from_value(payload).unwrap();
+        assert_eq!(release.tag_name, "v5.4.0");
+        assert!(release.name.is_none());
+        assert!(release.body.is_none());
+        assert_eq!(release.assets.len(), 1);
+    }
+
+    #[test]
     fn version_comparison_is_numeric_and_ignores_prerelease_suffix() {
         assert!(is_newer_version("v5.10.0", "5.9.9"));
         assert!(!is_newer_version("v5.4.0-beta.1", "5.4.0"));
@@ -387,11 +417,11 @@ mod tests {
         };
         let release = ReleaseInfo {
             tag_name: "v5.4.0".into(),
-            name: "v5.4.0".into(),
+            name: Some("v5.4.0".into()),
             html_url: "https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.4.0"
                 .into(),
             published_at: None,
-            body: String::new(),
+            body: Some(String::new()),
             assets: vec![asset.clone()],
             prerelease: false,
             draft: false,
