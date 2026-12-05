@@ -8255,7 +8255,9 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         if let Some(server) = &app._server {
             server.close();
         }
-        let _ = CloseHandle(mutex);
+        for handle in mutexes.drain(..) {
+            let _ = CloseHandle(handle);
+        }
         CoUninitialize();
         Ok(())
     }
