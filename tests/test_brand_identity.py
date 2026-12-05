@@ -45,6 +45,11 @@ class BrandIdentityTests(unittest.TestCase):
             "https://github.com/Kanami-y/N.E.K.O-ControlCenter",
         )
 
+    def test_verify_only_release_notes_use_new_brand_and_change_list(self) -> None:
+        notes = (ROOT / "release-notes/N.E.K.O-Modular-Verification.md").read_text(encoding="utf-8")
+        self.assertIn("N.E.K.O 控制中心", notes)
+        self.assertTrue(any(line.startswith("- ") and line[2:].strip() for line in notes.splitlines()))
+
 
 if __name__ == "__main__":
     unittest.main()
