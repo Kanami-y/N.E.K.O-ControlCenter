@@ -331,12 +331,12 @@ mod tests {
         let mut writer = ZipWriter::create(&zip).unwrap();
         writer.add_dir("LyricIsland-2.0.2").unwrap();
         writer.add_file("LyricIsland-2.0.2/font.bin", &source).unwrap();
-        writer.add_bytes("LyricIsland-2.0.2/说明.txt", "点屿".as_bytes()).unwrap();
+        writer.add_bytes("LyricIsland-2.0.2/说明.txt", "N.E.K.O 控制中心".as_bytes()).unwrap();
         writer.finish().unwrap();
         let mut reader = ZipReader::open(&zip).unwrap();
         assert_eq!(reader.entries().len(), 3);
         assert_eq!(reader.read(1).unwrap(), payload);
-        assert_eq!(reader.read(2).unwrap(), "点屿".as_bytes());
+        assert_eq!(reader.read(2).unwrap(), "N.E.K.O 控制中心".as_bytes());
         assert!(reader.entries()[0].is_dir);
         std::fs::remove_dir_all(directory).unwrap();
     }

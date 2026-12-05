@@ -28,7 +28,7 @@ var practicePrompts = map[string]practiceCopy{
 	"hoverCollapse": {"移开指针，收起卡片", "把指针移到卡片外，等它自动收回胶囊。"},
 	"swipe":         {"左右拖动，切换活动", "按住练习胶囊，向左或向右拖一段再松手。看到另一张练习卡片就成功了。"},
 	"hide":          {"右键点击，暂时隐藏", "在练习胶囊或展开卡片上点右键。下一步会按当前显示方式带你找回来。"},
-	"recover":       {"从任务栏托盘找回点屿", "在任务栏右下角找到点屿图标（也可能在 ︿ 里），右键选择「显示 / 隐藏灵动岛」。"},
+	"recover":       {"从任务栏托盘找回 N.E.K.O", "在任务栏右下角找到 N.E.K.O 图标（也可能在 ︿ 里），右键选择「显示 / 隐藏灵动岛」。"},
 	"done":          {"实操完成，可以开始使用了", "你已完成当前启用手势的练习。结束后，灵动岛会恢复练习前的状态。"},
 }
 
@@ -140,7 +140,7 @@ func (a *App) gestureTutorialView(c *ui.Context, w, h float32) {
 	case "recover":
 		switch a.leafString("HiddenDisplay", "Strip") {
 		case "None":
-			copy = practiceCopy{"从任务栏托盘找回点屿", "在任务栏右下角找到点屿图标（也可能在 ︿ 里），右键选择「显示 / 隐藏灵动岛」。"}
+			copy = practiceCopy{"从任务栏托盘找回 N.E.K.O", "在任务栏右下角找到 N.E.K.O 图标（也可能在 ︿ 里），右键选择「显示 / 隐藏灵动岛」。"}
 		case "Mini":
 			copy = practiceCopy{"点击顶部迷你岛恢复", "在屏幕顶部找到迷你灵动岛，点击它恢复完整灵动岛。"}
 		default:

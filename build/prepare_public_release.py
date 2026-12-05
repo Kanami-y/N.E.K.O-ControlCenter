@@ -17,16 +17,29 @@ def digest(path):
 def prepare(directory, output, version, gitee_output=None):
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-rc[1-9]\d*)?', version):
         raise ValueError('Invalid version')
-    notes_name = f'DotIsle-{version}-Notes.md'
-    public = [f'DotIsle-{version}-{suffix}' for suffix in ('Setup.exe', 'Portable.7z', 'Source.zip', 'Notes.md')]
-    public += [f'LyricIsland-{version}-{suffix}' for suffix in ('Portable.zip', 'SHA256.txt')]
-    manifest_name = f'DotIsle-{version}-SHA256.txt'
+    new_prefix = f'NekoControlCenter-{version}'
+    old_prefix = f'DotIsle-{version}'
+    new_brand = (directory / f'{new_prefix}-SHA256.txt').is_file()
+    prefix = new_prefix if new_brand else old_prefix
+    manifest_name = f'{prefix}-SHA256.txt'
     entries = {}
     for line in (directory / manifest_name).read_text(encoding='utf-8-sig').splitlines():
         match = re.fullmatch(r'([0-9a-fA-F]{64})\s+([^/\\:]+)', line)
         if not match or match[2] in entries or match[2] in ('.', '..'):
             raise ValueError('Invalid checksum manifest')
         entries[match[2]] = match[1].lower()
+    notes_name = f'{prefix}-Notes.md'
+    public = [f'{prefix}-{suffix}' for suffix in ('Setup.exe', 'Portable.7z', 'Source.zip', 'Notes.md')]
+    ota_prefix = new_prefix if new_brand else f'LyricIsland-{version}'
+    ota_checksum = f'{ota_prefix}-SHA256.txt'
+    public.append(f'{ota_prefix}-Portable.zip')
+    if ota_checksum != manifest_name:
+        public.append(ota_checksum)
+    legacy_checksum = f'LyricIsland-{version}-SHA256.txt'
+    legacy_zip = f'LyricIsland-{version}-Portable.zip'
+    if new_brand and {legacy_checksum, legacy_zip} <= entries.keys():
+        public += [legacy_zip, legacy_checksum]
+        ota_prefix = f'LyricIsland-{version}'
     for name in public:
         if entries.get(name) != digest(directory / name):
             raise ValueError('Unverified public asset: ' + name)
@@ -36,22 +49,22 @@ def prepare(directory, output, version, gitee_output=None):
     require_smaller(directory / public[1], directory / public[0])
     if output.exists() or (gitee_output is not None and (gitee_output.exists() or gitee_output.resolve() == output.resolve())):
         raise ValueError('Use a new public asset directory')
-    legacy_checksum = f'LyricIsland-{version}-SHA256.txt'
-    legacy_zip = f'LyricIsland-{version}-Portable.zip'
     output.mkdir(parents=True)
     for name in public:
         shutil.copy2(directory / name, output / name)
-    full_line = f'{entries[legacy_zip]}  {legacy_zip}\n'
-    (output / legacy_checksum).write_text(full_line, encoding='ascii')
+    ota_zip = f'{ota_prefix}-Portable.zip'
+    full_line = f'{entries[ota_zip]}  {ota_zip}\n'
+    (output / ota_checksum).write_text(full_line, encoding='ascii')
     if gitee_output is not None:
         gitee_output.mkdir(parents=True)
-        shutil.copy2(output / legacy_zip, gitee_output / legacy_zip)
-        (gitee_output / legacy_checksum).write_text(full_line, encoding='ascii')
-    (output / manifest_name).write_text(''.join(f'{digest(output / name)}  {name}\n' for name in sorted(public)), encoding='ascii')
+        shutil.copy2(output / ota_zip, gitee_output / ota_zip)
+        (gitee_output / ota_checksum).write_text(full_line, encoding='ascii')
+    (output / manifest_name).write_text(''.join(f'{digest(output / name)}  {name}\n'
+                                               for name in sorted(public) if name != manifest_name), encoding='ascii')
     keep = sorted(public + [manifest_name])
     return dict(success=True, version=version, keep=keep,
                 remove=sorted(p.name for p in directory.iterdir() if p.is_file() and p.name not in keep),
-                fullBundleOta=True, componentOta=False, giteeKeep=[legacy_checksum, legacy_zip],
+                fullBundleOta=True, componentOta=False, giteeKeep=[ota_checksum, ota_zip],
                 manifestSha256=digest(output / manifest_name))
 
 

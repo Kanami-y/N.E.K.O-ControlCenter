@@ -86,7 +86,11 @@ pub fn protected_folders() -> Vec<PathBuf> {
     ]
 }
 
-pub fn owned_data_default() -> PathBuf { app_data().join("DotIsle") }
+pub fn owned_data_default() -> PathBuf {
+    let current = app_data().join(lyric_core::brand::DATA_DIRECTORY);
+    let legacy = app_data().join(lyric_core::brand::LEGACY_DATA_DIRECTORY);
+    if current.is_dir() || !legacy.is_dir() { current } else { legacy }
+}
 
 pub fn local_stamp(compact: bool) -> String {
     let time = unsafe { GetLocalTime() };
@@ -134,7 +138,7 @@ pub fn normalize_target(input: &str) -> Result<PathBuf> {
     if target.exists() {
         let empty = std::fs::read_dir(&target)?.next().is_none();
         if !empty && !target.join("Installed.json").is_file() {
-            return Err(Error("所选文件夹不为空，请选择空文件夹或点屿原安装目录。".into()));
+            return Err(Error("所选文件夹不为空，请选择空文件夹或N.E.K.O 控制中心原安装目录。".into()));
         }
     }
     Ok(PathBuf::from(text))

@@ -123,7 +123,14 @@ impl Default for Background {
     }
 }
 pub fn data_dir() -> PathBuf {
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("DotIsle/V3")
+    let app_data = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default());
+    let current = app_data.join("NekoControlCenter/V3");
+    let legacy = app_data.join("DotIsle/V3");
+    if current.is_dir() || !legacy.is_dir() {
+        current
+    } else {
+        legacy
+    }
 }
 pub fn import_legacy(source: &Path, dest: &Path) -> Result<Preferences, String> {
     for name in ["preferences.json", "todos.json", "timers.json"] {

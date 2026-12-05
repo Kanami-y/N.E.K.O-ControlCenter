@@ -1,6 +1,6 @@
 [package]
 name = "lyric-core"
-description = "Stable wire models, identity, storage and host geometry for DotIsle"
+description = "Stable wire models, identity, storage and host geometry for N.E.K.O"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,4 +12,3 @@ serde_json = { workspace = true }
 regex = { workspace = true }
 unicode-normalization = { workspace = true }
 sha2 = { workspace = true }
-

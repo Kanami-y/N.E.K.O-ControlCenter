@@ -4,10 +4,10 @@
 
 ## 进程与状态
 
-- `LyricIsland.exe` / `dotisle_core.dll`：灵动岛、后台服务、设置和业务数据的唯一写入方。
-- `LyricIsland.Center.exe`：Go + MyGo / Direct3D11，所有可见设置、概览和编辑器的唯一入口。
+- `NekoControlCenter.exe` / `dotisle_core.dll`：灵动岛、后台服务、设置和业务数据的唯一写入方。
+- `NekoControlCenter.Center.exe`：Go + MyGo / Direct3D11，所有可见设置、概览和编辑器的唯一入口。
 - `dotisle_desktop.dll`：从旧应用提取的桌面组件渲染器。通过 C ABI 嵌入 Center 进程，只有组件窗口，不含设置窗口或设置导航。
-- `LyricIsland.Updater.exe`：独立的更新事务和失败回滚。
+- `NekoControlCenter.Updater.exe`：独立的更新事务和失败回滚。
 
 没有桌面组件时不启动桌面渲染线程。存在组件时，主程序可用 `Center.exe --warm` 隐藏启动中心；打开控制中心会唤起同一个进程。关闭中心窗口隐藏窗口，组件继续显示；完全退出主程序会结束其中心进程。
 

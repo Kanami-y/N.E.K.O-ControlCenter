@@ -95,7 +95,7 @@ func (a *App) aboutBody(c *ui.Context, p *Palette, x, y, w float32) float32 {
 	phase := leafStr(u["phase"], "idle")
 	channel := stateString(a.State, "stable", "updateChannel")
 	locked := updateChannelLocked(phase)
-	settingCard(c, x, y, w, 236, s.Container).Label("关于点屿品牌卡片")
+	settingCard(c, x, y, w, 236, s.Container).Label("关于 N.E.K.O 品牌卡片")
 	wordW := min(float32(220), w-80)
 	drawWordmark(c, x+(w-wordW)/2, y+26, wordW, 112, s.OnSurface)
 	CenteredText(c, "版本 "+version, x+24, y+151, w-48, 24, 14, s.OnSurfaceVariant, false)

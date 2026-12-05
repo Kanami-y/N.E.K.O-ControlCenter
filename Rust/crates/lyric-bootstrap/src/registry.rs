@@ -7,9 +7,11 @@ use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, KEY_WOW64_64KEY, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
 };
 
-pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DotIsle";
+pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\NekoControlCenter";
+pub const LEGACY_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DotIsle";
 pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-pub const RUN_VALUE: &str = "LyricIsland";
+pub const RUN_VALUE: &str = "NekoControlCenter";
+pub const LEGACY_RUN_VALUE: &str = "LyricIsland";
 
 pub struct Key(HKEY);
 

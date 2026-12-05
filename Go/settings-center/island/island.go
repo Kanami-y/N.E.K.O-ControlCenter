@@ -22,17 +22,63 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const defaultPipe = "LyricIsland.Native.Settings.v1"
+const (
+	defaultPipe       = "NekoControlCenter.Native.Settings.v1"
+	legacyDefaultPipe = "LyricIsland.Native.Settings.v1"
+)
+
+var (
+	transportMu sync.Mutex
+	activePipe  string
+)
+
+func setActivePipe(name string) {
+	transportMu.Lock()
+	activePipe = name
+	transportMu.Unlock()
+}
 
 func pipeName() string {
 	if test := os.Getenv("LYRICISLAND_TEST_PIPE"); test != "" {
 		return test
 	}
+	transportMu.Lock()
+	defer transportMu.Unlock()
+	if activePipe != "" {
+		return activePipe
+	}
 	return defaultPipe
 }
 
+func pipeCandidates() []string {
+	if test := os.Getenv("LYRICISLAND_TEST_PIPE"); test != "" {
+		return []string{test}
+	}
+	transportMu.Lock()
+	defer transportMu.Unlock()
+	out := make([]string, 0, 3)
+	add := func(name string) {
+		for _, existing := range out {
+			if existing == name {
+				return
+			}
+		}
+		out = append(out, name)
+	}
+	if activePipe != "" {
+		add(activePipe)
+	}
+	add(defaultPipe)
+	add(legacyDefaultPipe)
+	return out
+}
+
 func wakeName() string {
-	return `Local\DotIsle.SettingsWake.` + pipeName()
+	name := pipeName()
+	if name == legacyDefaultPipe || os.Getenv("LYRICISLAND_TEST_PIPE") != "" {
+		return `Local\DotIsle.SettingsWake.` + name
+	}
+	return `Local\NekoControlCenter.SettingsWake.` + name
 }
 
 // State is one snapshot of the island reply, kept raw plus the fields every page reads.
@@ -127,8 +173,28 @@ func request(command string, value any) (map[string]any, error) {
 // tryPipe connects, writes one request line and reads one reply line. delivered
 // reports whether the request reached the server in full.
 func tryPipe(command string, value any) (map[string]any, bool, error) {
-	name := `\\.\pipe\` + pipeName()
 	deadline := time.Now().Add(2 * time.Second)
+	var last error
+	for _, pipe := range pipeCandidates() {
+		out, connected, delivered, err := tryPipeOnce(`\\.\pipe\`+pipe, command, value, deadline)
+		if err == nil {
+			setActivePipe(pipe)
+			return out, delivered, nil
+		}
+		last = err
+		// Once a server accepted the connection, never replay the request on a
+		// different identity: a mutation may already have been delivered.
+		if delivered || connected {
+			return nil, delivered, err
+		}
+	}
+	if last == nil {
+		last = fmt.Errorf("灵动岛未连接，请先启动主程序。")
+	}
+	return nil, false, last
+}
+
+func tryPipeOnce(name, command string, value any, deadline time.Time) (map[string]any, bool, bool, error) {
 	var file *os.File
 	for {
 		if waitNamedPipe(name, 100) {
@@ -141,11 +207,11 @@ func tryPipe(command string, value any) (map[string]any, bool, error) {
 			if !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) &&
 				!errors.Is(err, windows.ERROR_PIPE_BUSY) &&
 				!errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
-				return nil, false, err
+				return nil, true, false, err
 			}
 		}
 		if time.Now().After(deadline) {
-			return nil, false, fmt.Errorf("灵动岛未连接，请先启动主程序。")
+			return nil, false, false, fmt.Errorf("灵动岛未连接，请先启动主程序。")
 		}
 		time.Sleep(15 * time.Millisecond)
 	}
@@ -153,51 +219,59 @@ func tryPipe(command string, value any) (map[string]any, bool, error) {
 	req := map[string]any{"version": 1, "command": command, "value": value}
 	line, err := json.Marshal(req)
 	if err != nil {
-		return nil, false, err
+		return nil, true, false, err
 	}
 	line = append(line, '\n')
 	if err := file.SetDeadline(time.Now().Add(pipeReadTimeout)); err != nil {
-		return nil, false, err
+		return nil, true, false, err
 	}
 	n, err := file.Write(line)
 	if err != nil {
-		return nil, n > 0, err
+		return nil, true, n > 0, err
 	}
 	delivered := true
 	reader := bufio.NewReaderSize(file, 1<<16)
 	response, err := reader.ReadBytes('\n')
 	if err != nil {
-		return nil, delivered, err
+		return nil, true, delivered, err
 	}
 	var out map[string]any
 	if err := json.Unmarshal(response, &out); err != nil {
-		return nil, delivered, err
+		return nil, true, delivered, err
 	}
-	return out, delivered, nil
+	return out, true, delivered, nil
 }
 
 // islandRunning mirrors io.rs island_running: probe the single-instance mutex.
 func islandRunning() bool {
 	test := os.Getenv("LYRICISLAND_TEST_PIPE")
-	name := "Local.LyricIsland.Native.Vello.v3"
+	names := []string{"Local.NekoControlCenter.Native.Vello.v3", "Local.LyricIsland.Native.Vello.v3"}
 	if strings.HasPrefix(test, "LyricIsland.Settings.test.") {
-		name = "Local.LyricIsland.Native.Test." + test
+		names = []string{
+			"Local.NekoControlCenter.Native.Test." + test,
+			"Local.LyricIsland.Native.Test." + test,
+		}
 	}
-	p, err := windows.UTF16PtrFromString(name)
-	if err != nil {
-		return false
-	}
-	h, err := windows.CreateMutex(nil, false, p)
-	if err != nil {
+	for _, name := range names {
+		p, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			continue
+		}
+		h, err := windows.CreateMutex(nil, false, p)
+		if err == nil {
+			windows.CloseHandle(h)
+			continue
+		}
 		// The mutex already exists: the island holds it, so it is running.
 		if err == windows.ERROR_ALREADY_EXISTS {
 			windows.CloseHandle(h)
 			return true
 		}
 		// CreateMutex fails with ACCESS_DENIED when another process owns it too.
-		return err == windows.ERROR_ACCESS_DENIED
+		if err == windows.ERROR_ACCESS_DENIED {
+			return true
+		}
 	}
-	windows.CloseHandle(h)
 	return false
 }
 
@@ -205,18 +279,23 @@ func spawnIsland(data string) {
 	exe, err := os.Executable()
 	if err == nil {
 		if dir := parentDir(exe); dir != "" {
-			if _, err := os.Stat(dir + `\LyricIsland.exe`); err == nil {
-				startIsland(dir+`\LyricIsland.exe`, data)
-				return
+			for _, name := range []string{"NekoControlCenter.exe", "LyricIsland.exe"} {
+				if _, err := os.Stat(dir + `\` + name); err == nil {
+					startIsland(dir+`\`+name, data)
+					return
+				}
 			}
 		}
 	}
-	// Dev-tree fallback. The shipped layout keeps Center.exe beside LyricIsland.exe
+	// Dev-tree fallback. The shipped layout keeps Center.exe beside the island executable
 	// (checked first), but running from Go\settings-center the island lives under
 	// DOTISLE_MODULE_DIR (Rust\target\release), which the e2e tooling always sets.
 	if dir := os.Getenv("DOTISLE_MODULE_DIR"); dir != "" {
-		if _, err := os.Stat(dir + `\LyricIsland.exe`); err == nil {
-			startIsland(dir+`\LyricIsland.exe`, data)
+		for _, name := range []string{"NekoControlCenter.exe", "LyricIsland.exe"} {
+			if _, err := os.Stat(dir + `\` + name); err == nil {
+				startIsland(dir+`\`+name, data)
+				return
+			}
 		}
 	}
 }
@@ -264,6 +343,16 @@ func DataDir(flag string) string {
 	appdata := os.Getenv("APPDATA")
 	if appdata == "" {
 		appdata = `C:\Users\` + os.Getenv("USERNAME") + `\AppData\Roaming`
+	}
+	return defaultDataDir(appdata)
+}
+
+// defaultDataDir adopts the new identity only after its directory exists. This
+// keeps upgrades on the old profile instead of opening an empty N.E.K.O profile.
+func defaultDataDir(appdata string) string {
+	current := appdata + `\NekoControlCenter\V3`
+	if info, err := os.Stat(current); err == nil && info.IsDir() {
+		return current
 	}
 	return appdata + `\DotIsle\V3`
 }
@@ -347,7 +436,7 @@ func worker(data string, out chan<- *State) {
 			pid = s.ProcessID
 			if dir, _ := state["dataDirectory"].(string); dir != "" && !SameDataDir(dir, data) {
 				PumpTrace("island data %q does not match center %q; stopping", dir, data)
-				out <- &State{Err: "控制中心与当前点屿实例不匹配。", Exited: true}
+				out <- &State{Err: "控制中心与当前 N.E.K.O 实例不匹配。", Exited: true}
 				return
 			}
 			mm, _ := state["moduleManagement"].(map[string]any)

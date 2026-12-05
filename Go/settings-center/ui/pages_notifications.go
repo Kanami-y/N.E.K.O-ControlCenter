@@ -165,7 +165,7 @@ func (a *App) historyRow(c *ui.Context, p *Palette, e goHistoryEvent, x, y, w fl
 	Label(c, e.Body, x+24, y+38, 12, s.OnSurfaceVariant, false, w-204)
 	app := e.AppName
 	if app == "" {
-		app = "点屿"
+		app = AppShortName
 	}
 	Label(c, app+" · "+e.Date+" "+e.Clock, x+24, y+65, 11, s.OnSurfaceVariant, false, w-204)
 	if e.Kind == "notice" {

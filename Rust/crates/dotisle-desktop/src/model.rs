@@ -68,7 +68,7 @@ pub struct Model {
 impl Model {
     pub fn new() -> Self {
         let pipe = std::env::var("LYRICISLAND_TEST_PIPE")
-            .unwrap_or_else(|_| "LyricIsland.Native.Settings.v1".into());
+            .unwrap_or_else(|_| lyric_core::brand::SETTINGS_PIPE.into());
         Self::new_with_pipe(pipe)
     }
 

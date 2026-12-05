@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +145,53 @@ func TestSameDataDirNormalizesPortablePaths(t *testing.T) {
 		if SameDataDir(pair[0], pair[1]) {
 			t.Fatalf("different directories accepted: %q vs %q", pair[0], pair[1])
 		}
+	}
+}
+
+func TestDefaultDataDirAdoptsExistingNewProfileOnly(t *testing.T) {
+	root := t.TempDir()
+	oldPath := root + `\DotIsle\V3`
+	newPath := root + `\NekoControlCenter\V3`
+	if got := defaultDataDir(root); got != oldPath {
+		t.Fatalf("missing profiles must keep the legacy path: %q", got)
+	}
+	if err := os.MkdirAll(oldPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := defaultDataDir(root); got != oldPath {
+		t.Fatalf("legacy profile must remain active before migration: %q", got)
+	}
+	if err := os.MkdirAll(newPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := defaultDataDir(root); got != newPath {
+		t.Fatalf("existing new profile must win: %q", got)
+	}
+}
+
+func TestTransportIdentityCompatibility(t *testing.T) {
+	t.Setenv("LYRICISLAND_TEST_PIPE", "")
+	setActivePipe("")
+	t.Cleanup(func() { setActivePipe("") })
+	if got := pipeName(); got != "NekoControlCenter.Native.Settings.v1" {
+		t.Fatalf("unexpected default pipe: %q", got)
+	}
+	if got := wakeName(); got != `Local\NekoControlCenter.SettingsWake.NekoControlCenter.Native.Settings.v1` {
+		t.Fatalf("unexpected default wake event: %q", got)
+	}
+	setActivePipe("LyricIsland.Native.Settings.v1")
+	if got := wakeName(); got != `Local\DotIsle.SettingsWake.LyricIsland.Native.Settings.v1` {
+		t.Fatalf("legacy island must keep its wake event: %q", got)
+	}
+}
+
+func TestDataDirFlagAndEnvironmentStillWin(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LYRICISLAND_NATIVE_DATA", filepath.Join(root, "env"))
+	if got := DataDir(filepath.Join(root, "flag")); got != filepath.Join(root, "flag") {
+		t.Fatalf("flag must win: %q", got)
+	}
+	if got := DataDir(""); got != filepath.Join(root, "env") {
+		t.Fatalf("environment must win: %q", got)
 	}
 }

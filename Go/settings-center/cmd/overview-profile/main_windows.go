@@ -67,7 +67,7 @@ func main() {
 		todos = append(todos, map[string]any{"id": fmt.Sprint(i), "title": "持续滚动测试待办", "date": "2026-11-16", "completed": i%2 == 0})
 	}
 	for i := 0; i < 100; i++ {
-		notices = append(notices, map[string]any{"id": fmt.Sprint(i), "title": "持续滚动测试通知", "body": "固定合成内容，不读取用户通知", "appName": "点屿", "kind": "notice", "date": "2026-11-16", "clock": "09:00"})
+		notices = append(notices, map[string]any{"id": fmt.Sprint(i), "title": "持续滚动测试通知", "body": "固定合成内容，不读取用户通知", "appName": center.AppShortName, "kind": "notice", "date": "2026-11-16", "clock": "09:00"})
 	}
 	state["todos"], state["notificationHistory"] = todos, notices
 	a := &center.App{Prefs: prefs.Default(), Data: data, State: state, SettingsTab: center.TabRoot}
@@ -160,7 +160,7 @@ func main() {
 				log.Fatal(err)
 			}
 		}
-		win := mygo.NewWindow(mygo.WindowOptions{Title: "点屿 · 概览内存压力测试", Width: center.WindowW, Height: center.WindowH, MinWidth: center.WindowW, MinHeight: center.WindowH, MaxWidth: center.WindowW, MaxHeight: center.WindowH, DisableResize: true, DisableMaximize: true, Frameless: true, Vibrancy: mygo.VibrancyMica, Content: content})
+		win := mygo.NewWindow(mygo.WindowOptions{Title: center.AppDisplayName + " · 概览内存压力测试", Width: center.WindowW, Height: center.WindowH, MinWidth: center.WindowW, MinHeight: center.WindowH, MaxWidth: center.WindowW, MaxHeight: center.WindowH, DisableResize: true, DisableMaximize: true, Frameless: true, Vibrancy: mygo.VibrancyMica, Content: content})
 		a.Win = win
 		win.SetBackgroundColor("transparent")
 	})

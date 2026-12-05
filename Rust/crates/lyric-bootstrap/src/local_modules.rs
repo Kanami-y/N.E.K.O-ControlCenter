@@ -40,7 +40,7 @@ fn same_path(a:&Path,b:&Path)->bool{a.canonicalize().ok().zip(b.canonicalize().o
 struct RestartGuard{target:PathBuf,data:PathBuf,active:bool}
 impl Drop for RestartGuard{fn drop(&mut self){if self.active{let _=updater::start(&self.target,&self.data);}}}
 fn apply(pending:&Path,target:&Path,data:&Path,pid:u32,settings:u32,pipe:&str)->Result<Value>{
- let _gate=win::NamedMutex::acquire(&format!("Local.LyricIsland.OTA.{}",updater::executable_hash(target)?))?.ok_or_else(||err("已有更新事务正在进行"))?;
+  let _gate=win::NamedMutex::acquire(&format!("Local.NekoControlCenter.OTA.{}",updater::executable_hash(target)?))?.ok_or_else(||err("已有更新事务正在进行"))?;
  let root=data.join("Cache/ModuleUpdates").canonicalize()?;let pending=pending.canonicalize()?;
  if !pending.starts_with(&root){return Err(err("模块暂存路径无效"));}let work=pending.parent().ok_or_else(||err("暂存目录无效"))?;
  let record=paths::read_json(&pending)?;if record["schemaVersion"]!=1{return Err(err("模块事务版本无效"));}
@@ -49,16 +49,18 @@ fn apply(pending:&Path,target:&Path,data:&Path,pid:u32,settings:u32,pipe:&str)->
  let candidate=work.join("candidate.dll");updater::verify(&candidate,record["sha256"].as_str().ok_or_else(||err("摘要缺失"))?)?;
  catalog(target,work,Some((id,&candidate)))?;
  let before=win::pipe_request(pipe,&json!({"version":1,"command":"state"}),Duration::from_secs(3))?;
- if before["processId"].as_u64()!=Some(pid as u64)||!win::process_image(pid).is_some_and(|p|same_path(&p,&target.join("LyricIsland.exe"))){return Err(err("运行实例不匹配，未安装模块"));}
+  let app=target.join(lyric_core::brand::EXE);let app=if app.is_file(){app}else{target.join(lyric_core::brand::LEGACY_EXE)};
+  let center=target.join(lyric_core::brand::CENTER_EXE);let center=if center.is_file(){center}else{target.join(lyric_core::brand::LEGACY_CENTER_EXE)};
+  if before["processId"].as_u64()!=Some(pid as u64)||!win::process_image(pid).is_some_and(|p|same_path(&p,&app)){return Err(err("运行实例不匹配，未安装模块"));}
  let stage_dir=work.join("install");std::fs::create_dir_all(&stage_dir)?;std::fs::copy(&candidate,stage_dir.join(&filename))?;
  let journal=data.join("module-update-result.json");paths::write_json(&journal,&json!({"phase":"applying","id":id,"message":"正在保存并替换模块"}))?;
  // The unified center must release its embedded desktop DLL before replacement.
- if settings!=0&&win::process_image(settings).is_some_and(|p|same_path(&p,&target.join("LyricIsland.Center.exe"))){win::close_main_windows(settings);}
+  if settings!=0&&win::process_image(settings).is_some_and(|p|same_path(&p,&center)){win::close_main_windows(settings);}
  updater::stop_app(pipe)?;let mut recovery=RestartGuard{target:target.into(),data:data.into(),active:true};updater::wait(pid as i32)?;if settings!=0{updater::wait(settings as i32)?;}
  let backup=work.join("backup");let mut restarted=None;
  let mut after=||->Result<()> {
-  run_bounded(Command::new(target.join("LyricIsland.Center.exe")).arg("--module-health").arg(work.join("center-health")),Duration::from_secs(30))?;
-  let mut child=Command::new(target.join("LyricIsland.exe")).arg("--data-dir").arg(data).current_dir(target).creation_flags(0x08000000).spawn()?;
+   run_bounded(Command::new(&center).arg("--module-health").arg(work.join("center-health")),Duration::from_secs(30))?;
+   let mut child=Command::new(&app).arg("--data-dir").arg(data).current_dir(target).creation_flags(0x08000000).spawn()?;
   let deadline=Instant::now()+Duration::from_secs(20);let mut ready=false;
   while Instant::now()<deadline {if child.try_wait()?.is_some(){break;}if let Ok(v)=win::pipe_request(pipe,&json!({"version":1,"command":"state"}),Duration::from_secs(1)){
     if v["processId"].as_u64()==Some(child.id()as u64)&&v["moduleVersions"][id]==record["module"]["version"]&&v["moduleReady"]==true {ready=true;break;}

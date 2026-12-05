@@ -1,10 +1,9 @@
-# 点屿字标
+# N.E.K.O 控制中心品牌资源
 
-开屏、关于页与 README 统一使用用户指定的 Rossela 字形，正文仍为 HarmonyOS Sans。
+- `Assets/NekoControlCenter.svg`、`Assets/NekoControlCenter.png`、`Assets/NekoControlCenter.ico` 与 `Assets/NekoControlCenter-Tray.ico` 是当前安装、托盘和发布使用的品牌资源。
+- README 使用文字标题，不依赖旧版 DotIsle 字标图片。
+- 构建脚本优先使用新图标；旧 `Assets/LyricIsland-v3.ico` 仅作为历史输入回退保留。
 
-- `dotisle-wordmark.svg` 与 `dotisle-wordmark-light.svg`：深浅两版，七个字母均为同一份实际字体轮廓，保留字体自身连笔与间距。
-- Go 的 `signature_outlines.go` 和 Rust 的 `wordmark_outlines.rs` 使用相同坐标；显示时等比缩放并按可见轮廓居中。
-- `wordmark-source.json` 记录作者、字体摘要与来源；仓库不附带 TTF。
-- 字体来源为 LetterStuff Typefoundry（2018）的 Rossela-Demo。当前用于本地设计验证；公开分发前须确认作者授予的字标使用权限，转换成矢量不改变授权要求。
+## 历史资源
 
-应用任务栏和托盘继续使用胶囊图标。
+本目录的 DotIsle 字标与 `wordmark-source.json` 保留为历史设计记录，不再作为新发行包的默认品牌入口。旧字体来源为 LetterStuff Typefoundry（2018）的 Rossela-Demo；如再次公开分发相关字形，仍须确认其字标使用授权，转换成矢量不改变授权要求。

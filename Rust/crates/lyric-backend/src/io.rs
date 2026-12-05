@@ -3,22 +3,49 @@ use std::{path::{Path,PathBuf},io::{Read,Write},time::{Instant,Duration},sync::{
 use windows::{core::PCWSTR,Win32::{Foundation::{HANDLE,CloseHandle,GetLastError,ERROR_ALREADY_EXISTS},System::Pipes::{WaitNamedPipeW,PeekNamedPipe}}};
 use serde_json::Value;
 /// Auto-reset wake event shared by the island and its settings worker.
-pub struct SettingsWake(HANDLE);
+pub struct SettingsWake { handles: Vec<HANDLE> }
 unsafe impl Send for SettingsWake{}
 unsafe impl Sync for SettingsWake{}
 impl SettingsWake{
-    pub fn new()->Option<Self>{let pipe=std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_else(|_|"LyricIsland.Native.Settings.v1".into());let name=format!("Local\\DotIsle.SettingsWake.{pipe}").encode_utf16().chain(Some(0)).collect::<Vec<_>>();unsafe{windows::Win32::System::Threading::CreateEventW(None,false,false,PCWSTR(name.as_ptr())).ok().map(Self)}}
-    pub fn signal(&self){unsafe{let _=windows::Win32::System::Threading::SetEvent(self.0);}}
-    pub fn wait(&self,ms:u32){unsafe{let _=windows::Win32::System::Threading::WaitForSingleObject(self.0,ms);}}
+    pub fn new()->Option<Self>{
+        let pipe=std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_else(|_|lyric_core::brand::SETTINGS_PIPE.into());
+        let mut names=vec![format!("Local\\NekoControlCenter.SettingsWake.{pipe}")];
+        if pipe==lyric_core::brand::SETTINGS_PIPE { names.push(format!("Local\\DotIsle.SettingsWake.{}",lyric_core::brand::LEGACY_SETTINGS_PIPE)); }
+        let mut handles=Vec::new();
+        for name in names { let wide=name.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+            if let Ok(handle)=unsafe{windows::Win32::System::Threading::CreateEventW(None,false,false,PCWSTR(wide.as_ptr()))}{handles.push(handle);}
+        }
+        if handles.is_empty(){None}else{Some(Self{handles})}
+    }
+    pub fn signal(&self){unsafe{for handle in &self.handles{let _=windows::Win32::System::Threading::SetEvent(*handle);}}}
+    pub fn wait(&self,ms:u32){unsafe{
+        let handles=self.handles.clone();
+        windows::Win32::System::Threading::WaitForMultipleObjects(&handles,false,ms);
+    }}
 }
-impl Drop for SettingsWake{fn drop(&mut self){unsafe{let _=windows::Win32::Foundation::CloseHandle(self.0);}}}
-pub fn data_directory()->PathBuf{PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("LyricIsland")}
+impl Drop for SettingsWake{fn drop(&mut self){unsafe{for handle in &self.handles{let _=windows::Win32::Foundation::CloseHandle(*handle);}}}}
+pub fn data_directory()->PathBuf{
+    let app_data=PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default());
+    let current=app_data.join(lyric_core::brand::DATA_DIRECTORY);
+    let legacy=app_data.join(lyric_core::brand::LEGACY_DATA_DIRECTORY);
+    if current.is_dir()||!legacy.is_dir(){current}else{legacy}
+}
 pub fn read_settings(path:&Path)->Value{
     if std::fs::metadata(path).is_ok_and(|m|m.len()<=1024*1024){if let Ok(file)=std::fs::File::open(path){if let Ok(value)=serde_json::from_reader(file){return value}}}
     serde_json::json!({})
 }
 pub fn save_settings(path:&Path,settings:&Value)->Result<(),String>{crate::storage::atomic_write(path,&serde_json::to_vec_pretty(settings).map_err(|e|e.to_string())?)}
 pub fn pipe_request(pipe:&str,request:&Value)->Result<Value,String>{
+    let result=pipe_request_primary(pipe,request);
+    match result {
+        Ok(value)=>Ok(value),
+        // Fall back only when the request never reached the new server. Retrying a delivered
+        // mutation against the legacy pipe would otherwise apply the same change twice.
+        Err((error,false)) if pipe==lyric_core::brand::SETTINGS_PIPE=>pipe_request_primary(lyric_core::brand::LEGACY_SETTINGS_PIPE,request).map_err(|_|error),
+        Err((error,_))=>Err(error),
+    }
+}
+fn pipe_request_primary(pipe:&str,request:&Value)->Result<Value,(String,bool)>{
     let path=format!("\\\\.\\pipe\\{pipe}");let wide=path.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
     // Replay is only safe when the request never reached the server (failed write) or the command
     // is read-only; a delivered mutation must never be sent twice. The server used to recreate its
@@ -30,57 +57,60 @@ pub fn pipe_request(pipe:&str,request:&Value)->Result<Value,String>{
         if attempt>0{std::thread::sleep(Duration::from_millis(120));}
         match pipe_attempt(&path,&wide,request,readonly){
             Ok(value)=>return Ok(value),
-            Err((message,retryable))=>{
-                if !retryable||attempt+1==attempts{return Err(message)}
+            Err((message,retryable,delivered))=>{
+                if !retryable||attempt+1==attempts{return Err((message,delivered))}
             }
         }
     }
     unreachable!("pipe_request exits through the last attempt")
 }
-fn pipe_attempt(path:&str,wide:&[u16],request:&Value,readonly:bool)->Result<Value,(String,bool)>{
+fn pipe_attempt(path:&str,wide:&[u16],request:&Value,readonly:bool)->Result<Value,(String,bool,bool)>{
     use std::os::windows::io::AsRawHandle;
     // Retry transient gaps before sending bytes; never replay a mutation.
     let connect_until=Instant::now()+Duration::from_secs(2);
     let mut file=loop{
         if unsafe{WaitNamedPipeW(PCWSTR(wide.as_ptr()),100).as_bool()}{
-            match std::fs::OpenOptions::new().read(true).write(true).open(path){Ok(file)=>break file,Err(error) if !matches!(error.raw_os_error(),Some(2|231|535))=>return Err((error.to_string(),false)),_=>{}}
+            match std::fs::OpenOptions::new().read(true).write(true).open(path){Ok(file)=>break file,Err(error) if !matches!(error.raw_os_error(),Some(2|231|535))=>return Err((error.to_string(),false,false)),_=>{}}
         }
-        if Instant::now()>=connect_until{return Err(("灵动岛未连接，请先启动主程序。".into(),false))}
+        if Instant::now()>=connect_until{return Err(("灵动岛未连接，请先启动主程序。".into(),false,false))}
         std::thread::sleep(Duration::from_millis(15));
     };
     let mut request=request.to_string();request.push('\n');
     // A failed write means the request was not delivered in full: retrying even a mutation is safe.
-    if let Err(error)=file.write_all(request.as_bytes()){return Err((error.to_string(),true))}
+    if let Err(error)=file.write_all(request.as_bytes()){return Err((error.to_string(),true,false))}
     let deadline=Instant::now()+Duration::from_secs(8);let mut response=vec![];
     loop{
-        if Instant::now()>deadline{return Err(("设置连接超时。".into(),false))}let mut available=0;
+        if Instant::now()>deadline{return Err(("设置连接超时。".into(),false,true))}let mut available=0;
         if let Err(error)=unsafe{PeekNamedPipe(HANDLE(file.as_raw_handle()),None,0,None,Some(&mut available),None)}{
-            return Err((error.to_string(),readonly))
+            return Err((error.to_string(),readonly,true))
         }
         if available==0{std::thread::sleep(Duration::from_millis(10));continue}
         let mut buffer=vec![0u8;available.min(65536) as usize];
         match file.read(&mut buffer){
-            Ok(0)=>return Err(("连接已关闭。".into(),readonly)),
+            Ok(0)=>return Err(("连接已关闭。".into(),readonly,true)),
             Ok(read)=>response.extend_from_slice(&buffer[..read]),
             // A delivered mutation must never be replayed; read-only commands are safe to retry.
-            Err(error)=>return Err((error.to_string(),readonly)),
+            Err(error)=>return Err((error.to_string(),readonly,true)),
         }
-        if response.len()>1024*1024{return Err(("设置响应过大。".into(),false))}
-        if response.contains(&b'\n'){return serde_json::from_slice(&response).map_err(|e|(e.to_string(),false))}
+        if response.len()>1024*1024{return Err(("设置响应过大。".into(),false,true))}
+        if response.contains(&b'\n'){return serde_json::from_slice(&response).map_err(|e|(e.to_string(),false,true))}
     }
 }
 /// The island process owns this mutex from startup to exit (see lyric-native main); a live
 /// handle means one state-request failure is a race, not a missing island.
 pub fn island_running()->bool{
     let test=std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_default();
-    let name=if test.starts_with("LyricIsland.Settings.test."){format!("Local.LyricIsland.Native.Test.{test}")}else{"Local.LyricIsland.Native.Vello.v3".into()};
-    let wide=name.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
-    unsafe{
-        let Ok(mutex)=windows::Win32::System::Threading::CreateMutexW(None,false,PCWSTR(wide.as_ptr()))else{return false};
-        let running=GetLastError()==ERROR_ALREADY_EXISTS;
-        let _=CloseHandle(mutex);
-        running
-    }
+    let names=if test.starts_with("LyricIsland.Settings.test."){vec![format!("Local.NekoControlCenter.Native.Test.{test}"),format!("Local.LyricIsland.Native.Test.{test}")]}
+        else{vec![lyric_core::brand::ISLAND_MUTEX.into(),lyric_core::brand::LEGACY_ISLAND_MUTEX.into()]};
+    names.into_iter().any(|name|{
+        let wide=name.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+        unsafe{
+            let Ok(mutex)=windows::Win32::System::Threading::CreateMutexW(None,false,PCWSTR(wide.as_ptr()))else{return false};
+            let running=GetLastError()==ERROR_ALREADY_EXISTS;
+            let _=CloseHandle(mutex);
+            running
+        }
+    })
 }
 
 const LOG_LIMIT:u64=2*1024*1024;

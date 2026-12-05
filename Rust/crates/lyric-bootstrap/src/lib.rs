@@ -1,4 +1,4 @@
-//! Installer, updater, launcher and uninstaller for DotIsle.
+//! Installer, updater, launcher and uninstaller for N.E.K.O.
 //!
 //! Everything here talks to Windows directly so the shipped bootstrap binaries
 //! have no managed runtime dependency.

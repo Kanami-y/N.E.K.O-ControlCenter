@@ -52,7 +52,7 @@ func main() {
 	auditSlot := -1
 	mygo.App.WhenReady(func() {
 		center.RegisterFonts()
-		win := mygo.NewWindow(mygo.WindowOptions{Title: "点屿 · 控制中心预览", Width: center.WindowW, Height: center.WindowH, MinWidth: center.WindowW, MinHeight: center.WindowH, MaxWidth: center.WindowW, MaxHeight: center.WindowH, DisableResize: true, DisableMaximize: true, DisableFullScreen: true, Frameless: true, Vibrancy: mygo.VibrancyMica, Content: ui.View(func(c *ui.Context) {
+		win := mygo.NewWindow(mygo.WindowOptions{Title: center.AppDisplayName + "预览", Width: center.WindowW, Height: center.WindowH, MinWidth: center.WindowW, MinHeight: center.WindowH, MaxWidth: center.WindowW, MaxHeight: center.WindowH, DisableResize: true, DisableMaximize: true, DisableFullScreen: true, Frameless: true, Vibrancy: mygo.VibrancyMica, Content: ui.View(func(c *ui.Context) {
 			if *audit != "" {
 				if auditStart.IsZero() {
 					auditStart = c.Now()
@@ -83,7 +83,7 @@ func main() {
 				a.View(c)
 			}
 		})})
-		if err := win.SetIcon(center.AppIcon); err != nil {
+		if err := win.SetIcon(center.AppIcon()); err != nil {
 			log.Printf("window icon: %v", err)
 		}
 		a.Win = win

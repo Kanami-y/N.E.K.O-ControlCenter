@@ -29,7 +29,7 @@ pub unsafe fn run(app: &mut App, directory: &Path) -> std::result::Result<(), Bo
                 for task in ["idle", "paused", "music", "notification", "returned", "system", "device", "expanded", "expanded-empty"] {
                     app.banner = Default::default();
                     app.snapshot = if task == "music" || task == "paused" {
-                        json!({"track":{"id":"resident-fixture","title":"示例音乐","artist":"DotIsle"},"isPlaying":task=="music"})
+                        json!({"track":{"id":"resident-fixture","title":"示例音乐","artist":"N.E.K.O"},"isPlaying":task=="music"})
                     } else { json!({"track":null,"isPlaying":false}) };
                     if task == "notification" {
                         let r = app.layout.capsule;

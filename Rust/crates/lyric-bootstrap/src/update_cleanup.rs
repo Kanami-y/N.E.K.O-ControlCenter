@@ -14,7 +14,7 @@ fn managed(name:&str)->bool{
 }
 fn inventory(root:&Path)->Option<BTreeMap<String,String>>{
     let value=paths::read_json(&root.join(INVENTORY)).ok()?;
-    if value["product"]!="DotIsle"||value["schemaVersion"]!=1{return None}
+    if !lyric_core::brand::is_owned_product(value["product"].as_str().unwrap_or(""))||value["schemaVersion"]!=1{return None}
     value["files"].as_object()?.iter().map(|(name,hash)|{
         let hash=hash.as_str()?;
         (hash.len()==64&&hash.bytes().all(|b|b.is_ascii_hexdigit())).then(||(name.to_ascii_lowercase(),hash.to_ascii_lowercase()))
@@ -30,7 +30,7 @@ pub fn plan(stage:&Path,target:&Path)->Result<Vec<Retired>>{
         let value=paths::read_json(&target.join(INVENTORY))?;
         owned.extend(value["files"].as_object().unwrap().keys().cloned());
     }else if let Ok(marker)=payload::read_marker(target){
-        if payload::marker_product(&marker)=="DotIsle"{owned=payload::marker_files(&marker);}
+        if payload::owned_product(&marker){owned=payload::marker_files(&marker);}
     }
     Ok(owned.into_iter().filter(|name|managed(name)&&!new.contains_key(&name.to_ascii_lowercase()))
         .map(|relative|Retired{hash:old.as_ref().and_then(|old|old.get(&relative.to_ascii_lowercase()).cloned()),relative}).collect())
@@ -56,7 +56,7 @@ fn remove_tree(path:&Path,root:&Path)->Result<u64>{
 }
 pub fn finish(work:&Path,target:&Path,data:&Path,retired:&[Retired],version:&str)->Value{
     let temp=std::env::temp_dir();let name=work.file_name().and_then(|v|v.to_str()).unwrap_or("");
-    let confirmed=!version.is_empty()&&name.starts_with("LyricIsland.Update.")
+    let confirmed=!version.is_empty()&&(name.starts_with("NekoControlCenter.Update.")||name.starts_with("LyricIsland.Update."))
         &&work.parent().is_some_and(|p|paths::same_path(p,&temp))&&ordinary_path(&temp,work)
         &&ordinary_path(target,target)&&!paths::starts_with_path(target,work)&&!paths::starts_with_path(data,work)
         &&std::fs::read_to_string(work.join("success.txt")).ok().as_deref()==Some(version);
@@ -78,7 +78,7 @@ pub fn finish(work:&Path,target:&Path,data:&Path,retired:&[Retired],version:&str
     }
     if !removed.is_empty(){
         if let Ok(mut marker)=payload::read_marker(target){
-            if payload::marker_product(&marker)=="DotIsle" {
+            if payload::owned_product(&marker) {
                 marker["files"]=json!(payload::marker_files(&marker).into_iter().filter(|name|!removed.contains(name)).collect::<Vec<_>>());
                 let _=paths::write_json(&target.join(payload::INSTALLED_MARKER),&marker);
             }
@@ -92,7 +92,7 @@ pub fn schedule_helper_cleanup()->bool{
     use std::os::windows::process::CommandExt;
     let Ok(exe)=std::env::current_exe()else{return false};let Some(parent)=exe.parent()else{return false};
     let name=parent.file_name().and_then(|s|s.to_str()).unwrap_or("");
-    if !(name.starts_with("DotIsle.UpdateHelper.")||name.starts_with("LyricIsland.UpdateHelper."))
+    if !(name.starts_with("NekoControlCenter.UpdateHelper.")||name.starts_with("DotIsle.UpdateHelper.")||name.starts_with("LyricIsland.UpdateHelper."))
         ||!parent.parent().is_some_and(|p|paths::same_path(p,std::env::temp_dir()))||!ordinary_path(parent,&exe){return false}
     let quote=|p:&Path|format!("'{}'",p.to_string_lossy().replace('\'',"''"));
     // The helper's own image can only be deleted after its process exits.

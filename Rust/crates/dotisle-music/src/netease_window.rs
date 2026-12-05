@@ -29,7 +29,7 @@ impl Dpi{fn enter()->Self{Self(unsafe{SetThreadDpiAwarenessContext(DPI_AWARENESS
 impl Drop for Dpi{fn drop(&mut self){unsafe{let _=SetThreadDpiAwarenessContext(self.0);}}}
 struct Serial(HANDLE);
 impl Serial{fn enter()->Result<Self,String>{unsafe{
- let name="Local\\DotIsle.NetEase.BackgroundSeek.v1".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+  let name="Local\\NekoControlCenter.NetEase.BackgroundSeek.v1".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
  let handle=CreateMutexW(None,false,PCWSTR(name.as_ptr())).map_err(|e|e.to_string())?;
  let status=WaitForSingleObject(handle,0);if status!=WAIT_OBJECT_0&&status!=WAIT_ABANDONED{let _=CloseHandle(handle);return Err("网易云正在处理另一条进度操作，请稍后重试".into())}Ok(Self(handle))
 }}}

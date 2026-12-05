@@ -86,7 +86,7 @@ func (a *App) screenTimeCard(c *ui.Context, x, y, w, h float32, small bool) {
 		ui.Box(c).Absolute().Left(x).Top(y + 72).Width(w*.42 - 8).Height(28).Radius(10).Background(pillBg).IgnoreInput(true)
 		Label(c, yesterday, x+10, y+79, 11, s.OnSurfaceVariant, false, w*.42-24)
 		ui.Box(c).Absolute().Left(x + 2).Top(y + h - 20).Width(5).Height(5).Radius(2.5).Background(AlphaCol(s.Primary, 0.72)).IgnoreInput(true)
-		Label(c, "仅统计点屿运行期间", x+12, y+h-23, 10, s.OnSurfaceVariant, false, w*.45)
+		Label(c, "仅统计 N.E.K.O 运行期间", x+12, y+h-23, 10, s.OnSurfaceVariant, false, w*.45)
 	}
 	if h < 190 {
 		Label(c, yesterday, x, y+74, 11, s.OnSurfaceVariant, false, w)

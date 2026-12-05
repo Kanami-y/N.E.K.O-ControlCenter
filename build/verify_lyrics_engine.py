@@ -5,6 +5,7 @@ import json
 import queue
 import subprocess
 import threading
+from branding import CENTER_NAMES, require_file
 
 COMMIT = '3fae9287dfb0636fc19a0df2587a1a59a54cf9bb'
 
@@ -31,7 +32,8 @@ def verify(binary_dir):
     if reply.get('ok') is not True or reply.get('value') != expected:
         raise RuntimeError(f'Stale lyric DLL: expected {expected}, received {reply}')
     # Keep stdin open until the worker has replied, exactly like the Rust host.
-    process = subprocess.Popen([str(binary_dir / 'LyricIsland.Center.exe'), '--lyrics-worker'],
+    center = require_file(binary_dir, CENTER_NAMES, 'Go control center')
+    process = subprocess.Popen([str(center), '--lyrics-worker'],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                creationflags=subprocess.CREATE_NO_WINDOW)
     line = queue.Queue()

@@ -32,7 +32,7 @@ func widgetExampleState(now time.Time) map[string]any {
 	data["focusStats"] = map[string]any{"todayMs": float64(95 * 60000)}
 	return map[string]any{
 		"today": day, "now": now.Format("15:04"),
-		"title": "午后漫游", "artist": "点屿 · 轻音乐精选", "isPlaying": true,
+		"title": "午后漫游", "artist": "N.E.K.O · 轻音乐精选", "isPlaying": true,
 		"todos": []any{
 			map[string]any{"id": "gallery-example-read", "title": "读完一章书", "date": day, "time": "15:00", "color": "#57BFFF"},
 			map[string]any{"id": "gallery-example-walk", "title": "傍晚散步", "date": day, "time": "18:30", "color": "#9A8BEB"},

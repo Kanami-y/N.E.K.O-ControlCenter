@@ -412,6 +412,11 @@ struct App {
     acrylic_preview: Value,
     backdrop_capturer: backdrop_capture::BackdropCapturer,
 }
+fn application_executable(base: &Path) -> PathBuf {
+    let current = base.join(lyric_core::brand::EXE);
+    if current.is_file() { current } else { base.join(lyric_core::brand::LEGACY_EXE) }
+}
+
 impl App {
     fn new(base: PathBuf, data: PathBuf, demo: bool) -> Self {
         lyric_backend::updates::set_runtime_version(DISPLAY_VERSION);
@@ -437,7 +442,7 @@ impl App {
         let module_updates=module_updates::Manager::new(&base,&data,demo);
         let now = Instant::now();
         let snapshot = if demo {
-            json!({"track":{"id":"demo","title":"晚风电台","artist":"DotIsle","sourceApp":"演示","durationSeconds":236.},"isPlaying":true,"positionSeconds":83.,"canSeek":true,"frame":{"currentLine":"景色は移ろい瞬く間に変わる","currentTranslation":"景色转瞬即逝","nextLine":"変わらないものはない","wordScanProgress":0.4}})
+            json!({"track":{"id":"demo","title":"晚风电台","artist":"N.E.K.O","sourceApp":"演示","durationSeconds":236.},"isPlaying":true,"positionSeconds":83.,"canSeek":true,"frame":{"currentLine":"景色は移ろい瞬く間に変わる","currentTranslation":"景色转瞬即逝","nextLine":"変わらないものはない","wordScanProgress":0.4}})
         } else {
             Value::Null
         };
@@ -1356,7 +1361,7 @@ impl App {
     /// changes on every update, so registering it would break login startup after the next release.
     fn startup_target(&self) -> PathBuf {
         if self.base.join("Installed.json").exists() || self.base.join("Portable.json").is_file() {
-            return self.base.join("LyricIsland.exe");
+            return application_executable(&self.base);
         }
         if let Ok(text) = std::fs::read_to_string(self.base.join("launcher.txt")) {
             let path = PathBuf::from(text.trim());
@@ -1364,7 +1369,7 @@ impl App {
                 return path;
             }
         }
-        std::env::current_exe().unwrap_or_else(|_| self.base.join("LyricIsland.exe"))
+        std::env::current_exe().unwrap_or_else(|_| application_executable(&self.base))
     }
     fn apply_startup(&mut self) -> std::result::Result<(), String> {
         shell::set_startup(
@@ -1759,7 +1764,7 @@ impl App {
                 self.show_notice(
                     notifications::Notice {
                         app_id: "LyricIsland.System.Seek".into(),
-                        app_name: "点屿".into(),
+                        app_name: "N.E.K.O 控制中心".into(),
                         title: "播放操作未完成".into(),
                         body: error,
                         icon: None,
@@ -1809,7 +1814,8 @@ impl App {
         self.launch_center(self.center_started);
     }
     fn launch_center(&mut self, warm: bool) {
-        let exe = self.base.join("LyricIsland.Center.exe");
+        let current = self.base.join(lyric_core::brand::CENTER_EXE);
+        let exe = if current.is_file() { current } else { self.base.join(lyric_core::brand::LEGACY_CENTER_EXE) };
         if !exe.is_file() {
             self.error = Some("设置组件缺失，请完整解压运行包".into());
             return;
@@ -1824,7 +1830,7 @@ impl App {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .env("LYRICISLAND_TEST_PIPE", std::env::var("LYRICISLAND_TEST_PIPE")
-                .unwrap_or_else(|_| "LyricIsland.Native.Settings.v1".into()))
+                .unwrap_or_else(|_| lyric_core::brand::SETTINGS_PIPE.into()))
             .env("LYRICISLAND_NATIVE_DATA", &self.data)
             .env("DOTISLE_CENTER_IDLE_EXIT", "1")
             .current_dir(&self.base).spawn()
@@ -2340,7 +2346,7 @@ impl App {
                 self.show_notice(
                     notifications::Notice {
                         app_id: "LyricIsland.System.Seek".into(),
-                        app_name: "点屿".into(),
+                        app_name: "N.E.K.O 控制中心".into(),
                         title: "播放操作未完成".into(),
                         body: error.to_string(),
                         icon: None,
@@ -3025,7 +3031,7 @@ impl App {
             51 | layout::ACTIVITY_CLOSE => {
                 if let Err(error) = self.delete_activity() {
                     self.error = Some(error.clone());
-                    self.show_notice(notifications::Notice{app_id:"LyricIsland.System.Delete".into(),app_name:"点屿".into(),title:"删除失败".into(),body:error,icon:None},true,None,false);
+                    self.show_notice(notifications::Notice{app_id:"LyricIsland.System.Delete".into(),app_name:"N.E.K.O 控制中心".into(),title:"删除失败".into(),body:error,icon:None},true,None,false);
                 }
             },
             52 => {
@@ -3202,7 +3208,7 @@ impl App {
         self.dirty = true;
         if !self.demo {
             std::thread::spawn(|| unsafe {
-                let body="正常启动网易云并播放歌曲，点屿会自动连接进度。\r\n\r\n无需脚本、特殊启动参数或重启。后台、最小化和托盘状态均可操作。\r\n\r\n尚未连接时请稍候，并保持两款应用的运行权限一致；未适配的客户端版本继续使用系统媒体会话。".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+                let body="正常启动网易云并播放歌曲，N.E.K.O 控制中心会自动连接进度。\r\n\r\n无需脚本、特殊启动参数或重启。后台、最小化和托盘状态均可操作。\r\n\r\n尚未连接时请稍候，并保持两款应用的运行权限一致；未适配的客户端版本继续使用系统媒体会话。".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
                 MessageBoxW(
                     None,
                     PCWSTR(body.as_ptr()),
@@ -5068,7 +5074,7 @@ impl App {
                 if line.chars().count() > 512 || translation.chars().count() > 512 {
                     return json!({"success":false,"message":"测试歌词过长"});
                 }
-                self.snapshot["track"] = json!({"id":"compact-regression","title":"几何回归","artist":"DotIsle","durationSeconds":180.});
+                self.snapshot["track"] = json!({"id":"compact-regression","title":"几何回归","artist":"N.E.K.O","durationSeconds":180.});
                 self.snapshot["isPlaying"] = json!(true);
                 self.snapshot["positionSeconds"] =
                     json!(r["value"]["position"].as_f64().unwrap_or(10.));
@@ -5165,7 +5171,9 @@ impl App {
                 }
             }
             "openInstaller" => {
-                match std::process::Command::new(self.base.join("DotIsle.Setup.exe"))
+                let setup = self.base.join(lyric_core::brand::SETUP_EXE);
+                let setup = if setup.is_file() { setup } else { self.base.join("N.E.K.O.Setup.exe") };
+                match std::process::Command::new(setup)
                     .arg(format!("/MIGRATEDATA={}", self.data.display()))
                     .spawn()
                 {
@@ -5220,7 +5228,7 @@ impl App {
             }
             "updateDownload" | "installUpdate" => {
                 let pipe = std::env::var("LYRICISLAND_TEST_PIPE")
-                    .unwrap_or_else(|_| "LyricIsland.Native.Settings.v1".into());
+                    .unwrap_or_else(|_| lyric_core::brand::SETTINGS_PIPE.into());
                 match self.updates.begin(&self.base, &self.data, &pipe, &r["value"]) {
                     Ok(()) => {
                         self.update_card_deleted = false;
@@ -5851,7 +5859,7 @@ impl App {
 
                         Self::terminate_child(&mut self.center_process);
                         let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
-                        json!({"success":true,"message":"正在重启点屿"})
+                        json!({"success":true,"message":"正在重启N.E.K.O 控制中心"})
                     }
                     Err(e) => json!({"success":false,"message":format!("重启失败：{e}")}),
                 }
@@ -6675,7 +6683,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                                 (1, w!("展开灵动岛")),
                                 (2, w!("显示 / 隐藏灵动岛")),
                                 (3, w!("设置")),
-                                (5, w!("重启点屿")),
+                                (5, w!("重启N.E.K.O 控制中心")),
                                 (4, w!("退出")),
                             ] {
                                 let _ = AppendMenuW(menu, MF_STRING, id, text);
@@ -6793,7 +6801,7 @@ unsafe fn create(a: &mut App, owner: *const RefCell<App>, hidden: bool) -> Resul
         .and_then(|s| s.AdvancedEffectsEnabled())
         .unwrap_or(false);
     let instance = GetModuleHandleW(None)?;
-    let class = w!("LyricIsland.Native.DirectComposition.v1");
+    let class = w!("NekoControlCenter.Native.DirectComposition.v1");
     let wc = WNDCLASSW {
         lpfnWndProc: Some(wndproc),
         hInstance: instance.into(),
@@ -6802,7 +6810,7 @@ unsafe fn create(a: &mut App, owner: *const RefCell<App>, hidden: bool) -> Resul
         ..Default::default()
     };
     RegisterClassW(&wc);
-    let visual_class = w!("LyricIsland.Native.Visual.v1");
+    let visual_class = w!("NekoControlCenter.Native.Visual.v1");
     let visual_wc = WNDCLASSW {
         lpfnWndProc: Some(visual_wndproc),
         hInstance: instance.into(),
@@ -6819,7 +6827,7 @@ unsafe fn create(a: &mut App, owner: *const RefCell<App>, hidden: bool) -> Resul
             | WS_EX_NOREDIRECTIONBITMAP
             | level,
         visual_class,
-        w!("DotIsle · Visual"),
+        w!("N.E.K.O · Visual"),
         WS_POPUP,
         0,
         0,
@@ -6835,7 +6843,7 @@ unsafe fn create(a: &mut App, owner: *const RefCell<App>, hidden: bool) -> Resul
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | level,
         class,
-        w!("DotIsle · Native"),
+        w!("N.E.K.O · Native"),
         WS_POPUP,
         0,
         0,
@@ -6886,9 +6894,8 @@ unsafe fn create(a: &mut App, owner: *const RefCell<App>, hidden: bool) -> Resul
     Ok(())
 }
 unsafe fn tray(a: &App) -> Result<()> {
-    let path = a
-        .base
-        .join("Assets/LyricIsland-v3.ico")
+    let current = a.base.join("Assets/NekoControlCenter-Tray.ico");
+    let path = if current.is_file() { current } else { a.base.join("Assets/LyricIsland-v3.ico") }
         .to_string_lossy()
         .encode_utf16()
         .chain(Some(0))
@@ -6913,7 +6920,7 @@ unsafe fn tray(a: &App) -> Result<()> {
         hIcon: icon,
         ..Default::default()
     };
-    let tip = format!("DotIsle · 点屿 {}", DISPLAY_VERSION)
+    let tip = format!("{} {}", lyric_core::brand::DISPLAY_NAME, DISPLAY_VERSION)
         .encode_utf16()
         .collect::<Vec<_>>();
     let tip = &tip[..tip.len().min(127)];
@@ -7290,7 +7297,7 @@ unsafe fn notification_preview(
             renderer.render(&s, false)?;
             renderer.snapshot(&directory.join(format!("dismiss-{dpi:.0}-{ms:04.0}.png")))?;
         }
-        for (name,body) in [("short","这是一条简短消息。"),("empty",""),("long","这是一条用于检查多行通知排版的长消息。收到新消息后，点屿会根据正文内容调整横幅高度，保留清晰的文字间距，并在显示结束后平滑返回音乐界面。")]{
+        for (name,body) in [("short","这是一条简短消息。"),("empty",""),("long","这是一条用于检查多行通知排版的长消息。收到新消息后，N.E.K.O 控制中心会根据正文内容调整横幅高度，保留清晰的文字间距，并在显示结束后平滑返回音乐界面。")]{
             let mut notice=notifications::Notice::example(&a.base);notice.body=body.into();
             if let Some(path)=std::env::var_os("LYRICISLAND_PREVIEW_ICON"){notice.icon=std::fs::read(path).ok();notice.app_name="QQ".into();}
             renderer.set_notification_icon(notice.icon.as_deref())?;
@@ -7482,27 +7489,30 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         // while the installed version answered every click. The mutex is taken before any window is
         // created so the refused copy never flashes an island on its way out.
         let test_pipe = std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_default();
-        let mutex_name = if test_pipe.starts_with("LyricIsland.Settings.test.") {
-            format!("Local.LyricIsland.Native.Test.{test_pipe}")
+        let mutex_names = if test_pipe.starts_with("LyricIsland.Settings.test.") {
+            vec![format!("Local.LyricIsland.Native.Test.{test_pipe}")]
         } else {
-            "Local.LyricIsland.Native.Vello.v3".into()
+            vec![lyric_core::brand::ISLAND_MUTEX.into(), lyric_core::brand::LEGACY_ISLAND_MUTEX.into()]
         };
-        let mutex_name = mutex_name.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
-        let mutex = CreateMutexW(None, true, PCWSTR(mutex_name.as_ptr()))?;
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            let _ = CloseHandle(mutex);
+        let mut mutexes = Vec::new();
+        for mutex_name in mutex_names {
+            let mutex_name = mutex_name.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+            let mutex = CreateMutexW(None, true, PCWSTR(mutex_name.as_ptr()))?;
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                for handle in mutexes.drain(..) { let _ = CloseHandle(handle); }
+                let _ = CloseHandle(mutex);
             // Not while logging in: a dialog nobody asked for, before the desktop has settled, is
             // worse than staying quiet.
             if !preview_mode && !args.iter().any(|s| s == "--startup") {
                 let current = io::pipe_request(
                     &std::env::var("LYRICISLAND_TEST_PIPE")
-                        .unwrap_or_else(|_| "LyricIsland.Native.Settings.v1".into()),
+                        .unwrap_or_else(|_| lyric_core::brand::SETTINGS_PIPE.into()),
                     &json!({"version":1,"command":"state"}),
                 )
                 .unwrap_or_default();
-                let message=format!("已有点屿 {} 正在运行。\r\n你正在启动的是此目录的 {}，不会跳转或改用安装版。\r\n\r\n请先从托盘退出正在运行的点屿，再启动这一份。",current["version"].as_str().unwrap_or("（版本未知）"),DISPLAY_VERSION);
+                let message=format!("已有 N.E.K.O 控制中心 {} 正在运行。\r\n你正在启动的是此目录的 {}，不会跳转或改用安装版。\r\n\r\n请先从托盘退出正在运行的 N.E.K.O 控制中心，再启动这一份。",current["version"].as_str().unwrap_or("（版本未知）"),DISPLAY_VERSION);
                 let text = message.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
-                let title = format!("点屿 · DotIsle {}", DISPLAY_VERSION)
+                let title = format!("N.E.K.O 控制中心 {}", DISPLAY_VERSION)
                     .encode_utf16()
                     .chain(Some(0))
                     .collect::<Vec<_>>();
@@ -7513,7 +7523,9 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                     MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND,
                 );
             }
-            return Ok(());
+                return Ok(());
+            }
+            mutexes.push(mutex);
         }
         let base = font_base();
         let data = if let Some(i) = args.iter().position(|s| s == "--data-dir") {
@@ -7686,7 +7698,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                         let mut scene = app.scene();
                         scene.panel = if tool { Some(&panel) } else { None };
                         scene.title = "晚风电台";
-                        scene.artist = "DotIsle";
+                        scene.artist = "N.E.K.O";
                         scene.elapsed = 83.;
                         scene.duration = 236.;
                         scene.progress = 0.35;
@@ -7736,7 +7748,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 let mut s = app.scene();
                 s.layout_scale = scale;
                 s.title = "晚风电台";
-                s.artist = "DotIsle";
+                s.artist = "N.E.K.O";
                 s.elapsed = 83.;
                 s.duration = 236.;
                 s.progress = 0.35;
@@ -8096,14 +8108,16 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
             && !app.base.join("Portable.json").is_file()
             && !app.base.join("Installed.json").exists()
             && app.base.join("OtaInstall.json").exists()
-            && app.base.join("DotIsle.Setup.exe").exists()
+            && (app.base.join(lyric_core::brand::SETUP_EXE).exists() || app.base.join("N.E.K.O.Setup.exe").exists())
         {
             let offered = app
                 .data
                 .join(format!("install-offer-{}.txt", DISPLAY_VERSION));
             if !offered.exists() {
                 let _ = std::fs::create_dir_all(&app.data);
-                if std::process::Command::new(app.base.join("DotIsle.Setup.exe"))
+                let setup = app.base.join(lyric_core::brand::SETUP_EXE);
+                let setup = if setup.is_file() { setup } else { app.base.join("N.E.K.O.Setup.exe") };
+                if std::process::Command::new(setup)
                     .arg(format!("/MIGRATEDATA={}", app.data.display()))
                     .spawn()
                     .is_ok()
@@ -8114,8 +8128,8 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         }
         tray(&app)?;
         let pipe = std::env::var("LYRICISLAND_TEST_PIPE")
-            .unwrap_or_else(|_| "LyricIsland.Native.Settings.v1".into());
-        app._server = Some(Server::new(&pipe, settings_callback));
+            .unwrap_or_else(|_| lyric_core::brand::SETTINGS_PIPE.into());
+        app._server = Some(Server::new_compat(&pipe, settings_callback));
         if should_open_tutorial(
             app.demo,
             std::env::var_os("LYRICISLAND_TEST_PIPE").is_some(),

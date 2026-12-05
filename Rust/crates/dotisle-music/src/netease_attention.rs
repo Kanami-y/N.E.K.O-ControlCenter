@@ -23,7 +23,7 @@ pub fn arm(root:HWND,pid:u32)->Result<(),String>{
   let(tx,rx)=mpsc::sync_channel(1);let state=s.clone();
   std::thread::Builder::new().name("netease-attention".into()).spawn(move||unsafe{
    let run=(||->Result<(),String>{
-    let class=WNDCLASSW{lpfnWndProc:Some(window),lpszClassName:w!("DotIsle.NetEase.SeekAttention.v1"),..Default::default()};if RegisterClassW(&class)==0{return Err("无法初始化后台操作注意力保护".into())}
+    let class=WNDCLASSW{lpfnWndProc:Some(window),lpszClassName:w!("NekoControlCenter.NetEase.SeekAttention.v1"),..Default::default()};if RegisterClassW(&class)==0{return Err("无法初始化后台操作注意力保护".into())}
     let hwnd=CreateWindowExW(WINDOW_EX_STYLE(0),class.lpszClassName,w!(""),WINDOW_STYLE(0),0,0,0,0,None,None,None,None).map_err(|e|e.to_string())?;
     let shell=RegisterWindowMessageW(w!("SHELLHOOK"));if shell==0||!RegisterShellHookWindow(hwnd).as_bool(){let _=DestroyWindow(hwnd);return Err("无法监听后台操作注意力".into())}state.shell.store(shell,Ordering::Release);let _=tx.send(Ok(()));
     let mut message=MSG::default();while GetMessageW(&mut message,None,0,0).as_bool(){let _=TranslateMessage(&message);DispatchMessageW(&message);}let _=DeregisterShellHookWindow(hwnd);let _=DestroyWindow(hwnd);Ok(())

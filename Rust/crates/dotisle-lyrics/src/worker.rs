@@ -70,7 +70,7 @@ fn worker_path()->Result<PathBuf,String>{
  let dir=host.parent().ok_or("missing app directory")?;
  // Cargo puts the standalone diagnostics under release/examples.
  let dir=if dir.file_name().is_some_and(|n| n=="examples"){dir.parent().unwrap_or(dir)}else{dir};
- Ok(dir.join("LyricIsland.Center.exe"))
+  Ok(dir.join(lyric_core::brand::CENTER_EXE))
 }
 pub fn call(request:Value,ctx:&RequestContext)->Reply{
  ctx.check()?;

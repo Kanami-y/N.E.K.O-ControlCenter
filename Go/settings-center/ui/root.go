@@ -267,7 +267,7 @@ func (a *App) trackTitle() string {
 }
 
 func (a *App) trackArtist() string {
-	return stateString(a.State, "打开音乐播放器，点屿会自动连接", "artist")
+	return stateString(a.State, "打开音乐播放器，N.E.K.O 会自动连接", "artist")
 }
 
 func (a *App) playing() bool {

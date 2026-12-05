@@ -330,12 +330,12 @@ impl LiquidGlassPipeline {
         height: u32,
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("DotIsle LiquidGlass Shader"),
+            label: Some("N.E.K.O LiquidGlass Shader"),
             source: wgpu::ShaderSource::Wgsl(LIQUID_GLASS_WGSL.into()),
         });
 
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("DotIsle LiquidGlass BGL"),
+            label: Some("N.E.K.O LiquidGlass BGL"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
@@ -377,13 +377,13 @@ impl LiquidGlassPipeline {
         });
 
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("DotIsle LiquidGlass PL"),
+            label: Some("N.E.K.O LiquidGlass PL"),
             bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
 
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("DotIsle LiquidGlass Pipeline"),
+            label: Some("N.E.K.O LiquidGlass Pipeline"),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &shader,
@@ -409,7 +409,7 @@ impl LiquidGlassPipeline {
         });
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("DotIsle LiquidGlass Linear"),
+            label: Some("N.E.K.O LiquidGlass Linear"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
             address_mode_v: wgpu::AddressMode::ClampToEdge,
             mag_filter: wgpu::FilterMode::Linear,
@@ -419,7 +419,7 @@ impl LiquidGlassPipeline {
 
         let init_uniform = encode_uniforms(width.max(1), height.max(1), &[]);
         let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("DotIsle LiquidGlass Uniforms"),
+            label: Some("N.E.K.O LiquidGlass Uniforms"),
             size: init_uniform.len() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -489,7 +489,7 @@ impl LiquidGlassPipeline {
         format: wgpu::TextureFormat,
     ) -> wgpu::Texture {
         device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("DotIsle LiquidGlass FG"),
+            label: Some("N.E.K.O LiquidGlass FG"),
             size: wgpu::Extent3d {
                 width: w.max(1),
                 height: h.max(1),
@@ -506,7 +506,7 @@ impl LiquidGlassPipeline {
 
     fn create_backdrop_tex(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
         device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("DotIsle LiquidGlass Backdrop"),
+            label: Some("N.E.K.O LiquidGlass Backdrop"),
             size: wgpu::Extent3d {
                 width: w.max(1),
                 height: h.max(1),
@@ -530,7 +530,7 @@ impl LiquidGlassPipeline {
         sampler: &wgpu::Sampler,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("DotIsle LiquidGlass BG"),
+            label: Some("N.E.K.O LiquidGlass BG"),
             layout,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -628,7 +628,7 @@ impl LiquidGlassPipeline {
         let uniform_bytes = encode_uniforms(width, height, shapes);
         queue.write_buffer(&self.uniform_buf, 0, &uniform_bytes);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("DotIsle LiquidGlass Pass"),
+            label: Some("N.E.K.O LiquidGlass Pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target_view,
                 resolve_target: None,

@@ -35,10 +35,10 @@ pub unsafe fn run(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error>>{
  let mut r=Renderer::new(a.visual_hwnd,a.layout.host.w as u32,a.layout.host.h as u32,96.,&font)?;r.set_cover(Some(&std::fs::read(a.base.join("Assets/DemoCover.png"))?))?;
  let family=a.settings["IslandFontFamilyRender"].as_str().unwrap_or("Noto Sans SC").to_string();
  for family in [family]{a.settings["IslandFontFamily"]=json!(family.as_str());a.settings["IslandFontFamilyRender"]=json!(family.as_str());r.set_font_family(&family);measured.insert(family.clone(),r.measure_line("晚风轻轻，音乐刚好 012345",17.)?);
-  for(mix,label)in [(0.,"side"),(1.,"separated"),(2.,"focus"),(3.,"right"),(4.,"immersive")]{a.music_mix=mix;a.layout.card.h=layout::music_height(mix,17.);a.settings["FontSize"]=json!(17.);let mut s=a.scene();s.panel=None;s.lyric_age_ms=1000.;s.title="海边来信";s.artist="点屿 · 音乐与歌词";s.lyric="风把远方的故事轻轻送来，落在此刻的旋律里";s.secondary="A quiet moment with your music";s.play_shape=1.;s.playing=true;s.hover=if mix<4.{6}else{-1};s.translation_enabled=true;s.translation_tooltip=mix<4.;s.progress=0.38;s.component_count=1;r.render(&s,false)?;let name=format!("music-{family}-{label}.png");r.snapshot(&dir.join(&name))?;captures.push(name);}
+  for(mix,label)in [(0.,"side"),(1.,"separated"),(2.,"focus"),(3.,"right"),(4.,"immersive")]{a.music_mix=mix;a.layout.card.h=layout::music_height(mix,17.);a.settings["FontSize"]=json!(17.);let mut s=a.scene();s.panel=None;s.lyric_age_ms=1000.;s.title="海边来信";s.artist="N.E.K.O 控制中心 · 音乐与歌词";s.lyric="风把远方的故事轻轻送来，落在此刻的旋律里";s.secondary="A quiet moment with your music";s.play_shape=1.;s.playing=true;s.hover=if mix<4.{6}else{-1};s.translation_enabled=true;s.translation_tooltip=mix<4.;s.progress=0.38;s.component_count=1;r.render(&s,false)?;let name=format!("music-{family}-{label}.png");r.snapshot(&dir.join(&name))?;captures.push(name);}
  }
  a.music_mix=0.;a.settings["FontSize"]=json!(12.5);a.layout.card.h=layout::music_height(0.,12.5);
- for (mix,label)in [(0.,"paused"),(0.5,"transition"),(1.,"playing")]{let mut s=a.scene();s.panel=None;s.title="海边来信";s.artist="点屿 · 音乐与歌词";s.lyric="风把远方的故事轻轻送来";s.secondary="A quiet moment with your music";s.playing=mix>0.;s.play_shape=mix;s.animate=true;s.time_ms=600.;s.lyric_age_ms=1000.;s.progress=0.42;s.translation_tooltip=false;r.render(&s,false)?;let name=format!("music-transport-{label}.png");r.snapshot(&dir.join(&name))?;captures.push(name);}
+ for (mix,label)in [(0.,"paused"),(0.5,"transition"),(1.,"playing")]{let mut s=a.scene();s.panel=None;s.title="海边来信";s.artist="N.E.K.O 控制中心 · 音乐与歌词";s.lyric="风把远方的故事轻轻送来";s.secondary="A quiet moment with your music";s.playing=mix>0.;s.play_shape=mix;s.animate=true;s.time_ms=600.;s.lyric_age_ms=1000.;s.progress=0.42;s.translation_tooltip=false;r.render(&s,false)?;let name=format!("music-transport-{label}.png");r.snapshot(&dir.join(&name))?;captures.push(name);}
  for(progress,completed,label)in [(0.43,false,"known"),(-1.,false,"unknown"),(1.,true,"ready")]{let mut s=a.scene();s.panel=None;s.frame=Frame::hidden(a.options());s.component_count=2;s.auxiliary_kind=3;s.auxiliary_running=!completed;s.auxiliary_update_progress=progress;s.auxiliary_update_completed=completed;s.animate=true;s.time_ms=700.;s.cover_background=false;s.translation_tooltip=false;s.layout.set_compact(260.,40.);r.render(&s,false)?;let name=format!("satellite-update-{label}.png");r.snapshot(&dir.join(&name))?;captures.push(name);}
  if measured.values().any(|w|!w.is_finite()||*w<=0.){return Err("invalid font metrics".into())}
  std::fs::write(dir.join("report.json"),serde_json::to_vec_pretty(&json!({"success":true,"captures":captures,"fontWidths":measured,"updateData":"synthetic visual preview; no download or install"}))?)?;Ok(())
@@ -70,9 +70,9 @@ unsafe fn verification_preview(a:&mut App,dir:&Path)->Result<(),Box<dyn std::err
   let scale=dpi/96.;let mut r=Renderer::new(a.visual_hwnd,(host*scale)as u32,(a.layout.host.h*scale)as u32,dpi as f32,&font)?;
   for (name,source,code,detail) in [
    ("four","短信","0042","点击复制验证码"),
-   ("six","点屿验证测试","002468","点击复制验证码"),
-   ("eight-long-source","这是一条很长的验证通知来源 · DotIsle Synthetic Notification Source","00135790","点击复制验证码"),
-   ("copied","DotIsle Verification Preview","00135790","已复制验证码"),
+   ("six","N.E.K.O 控制中心验证测试","002468","点击复制验证码"),
+   ("eight-long-source","这是一条很长的验证通知来源 · N.E.K.O Synthetic Notification Source","00135790","点击复制验证码"),
+   ("copied","N.E.K.O Verification Preview","00135790","已复制验证码"),
    ("clipboard-busy","验证测试","00135790","剪贴板正忙，请再点一次")]{
    let mut alert=crate::capsule_alert::Alert::verification("synthetic-preview",source,code.into());alert.detail=detail.into();
    let mut hub=crate::capsule_alert::Hub::default();hub.enqueue(alert);hub.begin(a.layout.capsule,a.layout.capsule.h/2.,a.layout.host,24.,0.,true);

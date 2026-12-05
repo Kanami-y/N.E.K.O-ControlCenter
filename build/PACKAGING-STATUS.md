@@ -1,16 +1,16 @@
-# 5.0 统一控制中心打包链
+# N.E.K.O 控制中心打包链
 
-更新于 2026-11-15。当前包只使用 Go 控制中心，桌面组件由 `dotisle_desktop.dll` 嵌入同一进程。原先要求旧设置 EXE 和 DLL 的输入清单已作废。
+更新于 2026-12-05。当前包只使用 Go 控制中心，桌面组件由 `dotisle_desktop.dll` 嵌入同一进程。原先要求旧设置 EXE 和 DLL 的输入清单已作废。
 
 ## 输入与门禁
 
-- Rust：`LyricIsland.exe`、`lyric-setup.exe`、`lyric-updater.exe`、`lyric-uninstall.exe`，以及 `package_preflight.py::MODULE_DLLS` 中列出的 15 个模块 DLL。
-- Go：`LyricIsland.Center.exe`，必须以 `-H=windowsgui` 构建，且与仓库内存在的 Go 构建哈希一致。
+- Rust：`NekoControlCenter.exe`、`NekoControlCenter.Setup.exe`、`NekoControlCenter.Updater.exe`、`NekoControlCenter.Center.exe`，以及 `package_preflight.py::MODULE_DLLS` 中列出的 15 个模块 DLL。旧文件名输入仅用于兼容既有构建。
+- Go：`NekoControlCenter.Center.exe`，必须以 `-H=windowsgui` 构建，且与仓库内存在的 Go 构建哈希一致。
 - 资源：Assets、ShaderCache/Hybrid29、licenses、SQLite DLL、Inno Setup 编译器、安装脚本和随包文档。
 - 发布说明须先复制到全新的输出目录；不能覆盖已经存在的运行目录。
 - 新运行包禁止出现 `LyricIsland.Settings.exe` 和 `dotisle_settings.dll`。
 
-当前构建命令见 [BUILDING.md](../docs/BUILDING.md)，架构见 [UNIFIED-CONTROL-CENTER.md](../docs/UNIFIED-CONTROL-CENTER.md)。
+当前构建命令见 [BUILDING.md](../docs/BUILDING.md)，架构见 [UNIFIED-CONTROL-CENTER.md](../docs/UNIFIED-CONTROL-CENTER.md)，与 N.E.K.O 主程序的接入边界见 [NEKO-INTEGRATION.md](../docs/NEKO-INTEGRATION.md)。
 
 ## 验收
 
@@ -20,8 +20,8 @@
 
 ## 发布附件
 
-Action 保留完整验收证据作为工作流产物。GitHub Release 提供安装版、便携包、源码包、兼容 ZIP 和校验文件。公开 OTA 只使用全量 ZIP；组件清单和组件包仅用于内部构建与验收，不上传到 Release。`prepare_public_release.py --gitee-output` 另外生成仅含兼容 ZIP 和校验文件的 Gitee 镜像目录。两个源的兼容 ZIP 必须字节一致。
+Action 保留完整验收证据作为工作流产物。GitHub Release 默认提供 `NekoControlCenter-<版本>` 安装版、便携包、源码包、OTA ZIP 和校验文件。只有显式启用 `legacy_compat` 或传入 `--legacy-compat` 时，才额外生成旧 `LyricIsland-<版本>` OTA 附件。组件清单默认命名为 `NekoControlCenter-<版本>-Modules.json`，组件包仅用于内部构建与验收，不上传到 Release。`prepare_public_release.py --gitee-output` 另外生成 OTA ZIP 和校验文件的 Gitee 镜像目录；镜像与 GitHub 使用同一份文件时，字节必须一致。
 
 创建 Release 后默认保留草稿，先进行测试。GitHub 和 Gitee 当前只保留最新正式版 Release。先核对 GitHub 新附件可下载，再轮换 Gitee 附件；脚本不会上传、删除或公开 Gitee 附件。
 
-3.5.x 旧更新器对旧设置文件的硬要求仍需单独处理。没有完成跨版本升级验收前，不应发布去除旧设置的新 OTA 包。
+默认发布包不得携带旧品牌文件名。3.5.x 旧更新器如需跨版本升级，应通过显式兼容通道验证旧设置文件要求；没有完成跨版本验收前，不应把兼容包作为默认更新源。

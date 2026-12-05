@@ -79,7 +79,7 @@ pub unsafe fn lightfield(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Er
         "isPlaying":true,
         "track":{
             "title":"光屿漫步 · Prism",
-            "artist":"DotIsle Acoustic Lab",
+            "artist":"N.E.K.O Acoustic Lab",
             "durationSeconds":248.0,
             "sourceApp":"Netease"
         }
@@ -95,7 +95,7 @@ pub unsafe fn lightfield(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Er
         s.playing=true;
         s.favorite_enabled=true;
         s.title="光屿漫步 · Prism";
-        s.artist="DotIsle Acoustic Lab";
+        s.artist="N.E.K.O Acoustic Lab";
         s.lyric="晚风轻轻掠过玻璃海面";
         s.secondary="Where glass meets fluid aurora light";
         s.highlight=0.46;
@@ -213,7 +213,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     a.settings["PopupMaterial"]=json!("Acrylic");
     a.music_mix=0.0;
     a.music_controls.snap(1.);
-    a.snapshot=json!({"isPlaying":true,"track":{"title":"光屿漫步 · Prism","artist":"DotIsle Acoustic Lab","durationSeconds":248.0,"sourceApp":"Netease"}});
+    a.snapshot=json!({"isPlaying":true,"track":{"title":"光屿漫步 · Prism","artist":"N.E.K.O Acoustic Lab","durationSeconds":248.0,"sourceApp":"Netease"}});
     let mut r=a.renderer.take().unwrap();
     let cover=std::fs::read(a.base.join("Assets/DemoCover.png"))?;
     r.set_cover(Some(&cover))?;
@@ -282,7 +282,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     r.set_cover(Some(&red_art))?;
     let mut s4=a.scene();
     s4.has_track=true;s4.playing=true;s4.favorite_enabled=true;
-    s4.title="绯红落日 · Sunset";s4.artist="DotIsle Lab";s4.lyric="暮色把天空染成温柔珊瑚";s4.secondary="Sunset glows beneath frosted glass";
+    s4.title="绯红落日 · Sunset";s4.artist="N.E.K.O Lab";s4.lyric="暮色把天空染成温柔珊瑚";s4.secondary="Sunset glows beneath frosted glass";
     s4.highlight=0.55;s4.progress=0.45;s4.elapsed=111.;s4.duration=248.;s4.controls_opacity=1.;s4.activity_scales=[0.6,0.95,0.7];s4.activity_opacity=1.;
     render_settled(&mut r,&mut s4)?;r.snapshot(&dir.join("04-acrylic-cover-red.png"))?;files.push("04-acrylic-cover-red.png");
 
@@ -290,7 +290,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     r.set_cover(Some(&blue_art))?;
     let mut s5=a.scene();
     s5.has_track=true;s5.playing=true;s5.favorite_enabled=true;
-    s5.title="深海星夜 · Ocean";s5.artist="DotIsle Lab";s5.lyric="静谧海风吹亮午夜星光";s5.secondary="Starlight drifting across deep blue";
+    s5.title="深海星夜 · Ocean";s5.artist="N.E.K.O Lab";s5.lyric="静谧海风吹亮午夜星光";s5.secondary="Starlight drifting across deep blue";
     s5.highlight=0.62;s5.progress=0.52;s5.elapsed=128.;s5.duration=248.;s5.controls_opacity=1.;s5.activity_scales=[0.7,0.9,0.55];s5.activity_opacity=1.;
     render_settled(&mut r,&mut s5)?;r.snapshot(&dir.join("05-acrylic-cover-blue.png"))?;files.push("05-acrylic-cover-blue.png");
 
@@ -300,7 +300,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     r.set_cover(Some(&red_art))?;
     let mut s6=a.scene();
     s6.has_track=true;s6.playing=true;s6.favorite_enabled=true;
-    s6.title="绯红曜光 · Lumen";s6.artist="DotIsle Lab";s6.lyric="曜光之下点亮专辑流光";s6.secondary="Clean dark velvet glass with album accent";
+    s6.title="绯红曜光 · Lumen";s6.artist="N.E.K.O Lab";s6.lyric="曜光之下点亮专辑流光";s6.secondary="Clean dark velvet glass with album accent";
     s6.highlight=0.58;s6.progress=0.48;s6.elapsed=119.;s6.duration=248.;s6.controls_opacity=1.;s6.activity_scales=[0.8,0.6,0.95];s6.activity_opacity=1.;
     render_settled(&mut r,&mut s6)?;r.snapshot(&dir.join("06-lumen-album-accent.png"))?;files.push("06-lumen-album-accent.png");
     a.settings["ExpandedCoverOverlay"]=json!(false);
@@ -310,7 +310,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     a.settings["IslandOpacity"]=json!(65.);
     let mut s7=a.scene();
     s7.has_track=true;s7.playing=true;s7.favorite_enabled=true;
-    s7.title="轻透微醺 · 65%";s7.artist="DotIsle Lab";s7.lyric="通透度独立随心调节";s7.secondary="Custom background translucency";
+    s7.title="轻透微醺 · 65%";s7.artist="N.E.K.O Lab";s7.lyric="通透度独立随心调节";s7.secondary="Custom background translucency";
     s7.highlight=0.45;s7.progress=0.40;s7.elapsed=98.;s7.duration=248.;s7.controls_opacity=1.;s7.activity_scales=[0.6,1.0,0.75];s7.activity_opacity=1.;
     render_settled(&mut r,&mut s7)?;r.snapshot(&dir.join("07-island-opacity-65.png"))?;files.push("07-island-opacity-65.png");
     a.settings["IslandOpacity"]=json!(100.);
@@ -329,7 +329,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     let todo_panel=crate::activities::Panel{
         kind:2,title:"待办清单".into(),value:"6 项待办".into(),subtitle:"支持滚轮滚动查看全部".into(),
         tasks:(0..6).map(|i|crate::activities::Task{
-            id:format!("t-{i}"),title:format!("任务 {} · 打磨点屿 5.2.0 光学界面",i+1),detail:"今天 18:30 · 每天".into(),
+            id:format!("t-{i}"),title:format!("任务 {} · 打磨N.E.K.O 控制中心 5.2.0 光学界面",i+1),detail:"今天 18:30 · 每天".into(),
             color:[0xFF57BFFF,0xFF9A8BEB,0xFFFF9EAD,0xFFEAB36A,0xFF6DD5B0,0xFFA7B8FF][i],
         }).collect(),
         ..Default::default()
@@ -351,7 +351,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     s10.capsule_radius=8.0;
     s10.taskbar_transparent=true;s10.taskbar_light=false;s10.taskbar_hovered=false;
     s10.hover=-1;s10.pressed=0;
-    s10.has_track=true;s10.playing=true;s10.title="光屿漫步 · Prism";s10.artist="DotIsle Acoustic Lab";
+    s10.has_track=true;s10.playing=true;s10.title="光屿漫步 · Prism";s10.artist="N.E.K.O Acoustic Lab";
     s10.lyric="晚风轻轻掠过玻璃海面";s10.compact_secondary="Gentle breeze across the glass sea";
     s10.highlight=0.52;s10.progress=0.42;s10.activity_scales=[0.6,1.0,0.8];s10.activity_opacity=1.;
     render_settled(&mut r,&mut s10)?;r.snapshot(&dir.join("10-taskbar-widget-collapsed.png"))?;files.push("10-taskbar-widget-collapsed.png");
@@ -395,7 +395,7 @@ pub unsafe fn upgrade(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error::Error
     a.frame=Frame::expanded();
     let mut s11=a.scene();
     s11.capsule_radius=8.0;
-    s11.has_track=true;s11.playing=true;s11.favorite_enabled=true;s11.title="光屿漫步 · Prism";s11.artist="DotIsle Acoustic Lab";
+    s11.has_track=true;s11.playing=true;s11.favorite_enabled=true;s11.title="光屿漫步 · Prism";s11.artist="N.E.K.O Acoustic Lab";
     s11.lyric="晚风轻轻掠过玻璃海面";s11.secondary="自任务栏歌词条向上弹出并复用完整大卡片";
     s11.highlight=0.48;s11.progress=0.42;s11.controls_opacity=1.;s11.activity_scales=[0.6,1.0,0.8];s11.activity_opacity=1.;
     render_settled(&mut r,&mut s11)?;r.snapshot(&dir.join("11-taskbar-flyout-expanded.png"))?;files.push("11-taskbar-flyout-expanded.png");
@@ -453,7 +453,7 @@ pub unsafe fn acrylic_cover(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error:
     a.settings["IslandOpacity"]=json!(100.);
     a.music_mix=0.0;
     a.music_controls.snap(1.);
-    a.snapshot=json!({"isPlaying":true,"track":{"title":"落日潮汐 · Acrylic Cover","artist":"DotIsle Acoustic Lab","durationSeconds":248.0,"sourceApp":"Netease"}});
+    a.snapshot=json!({"isPlaying":true,"track":{"title":"落日潮汐 · Acrylic Cover","artist":"N.E.K.O Acoustic Lab","durationSeconds":248.0,"sourceApp":"Netease"}});
     let mut r=a.renderer.take().unwrap();
     let cover=std::fs::read(a.base.join("Assets/DemoCover.png"))?;
     r.set_cover(Some(&cover))?;
@@ -475,7 +475,7 @@ pub unsafe fn acrylic_cover(a:&mut App,dir:&Path)->Result<(),Box<dyn std::error:
         s.playing=true;
         s.favorite_enabled=true;
         s.title="落日潮汐 · Acrylic Cover";
-        s.artist="DotIsle Acoustic Lab";
+        s.artist="N.E.K.O Acoustic Lab";
         s.lyric="晚风轻轻掠过亚克力封面";
         s.secondary="Crisp to frosted album art under Acrylic";
         s.highlight=0.52;
@@ -552,7 +552,7 @@ pub unsafe fn liquid_glass_beta(a: &mut App, dir: &Path) -> Result<(), Box<dyn s
         "isPlaying": true,
         "track": {
             "title": "DIA VERAO · Liquid Glass Beta",
-            "artist": "DotIsle Optical Lab",
+            "artist": "N.E.K.O Optical Lab",
             "durationSeconds": 248.0,
             "sourceApp": "Netease"
         }
@@ -648,7 +648,7 @@ pub unsafe fn liquid_glass_beta(a: &mut App, dir: &Path) -> Result<(), Box<dyn s
     card.playing = true;
     card.favorite_enabled = true;
     card.title = "DIA VERAO · Liquid Glass Beta";
-    card.artist = "DotIsle Optical Lab";
+    card.artist = "N.E.K.O Optical Lab";
     card.lyric = "晚风穿过玻璃边缘，折射出细腻霓虹";
     card.secondary = "Refraction · Dispersion · Fresnel Specular Rim";
     card.highlight = 0.56;
@@ -716,7 +716,7 @@ unsafe fn liquid_glass_body_cases(a: &mut App, r: &mut Renderer, dir: &Path) -> 
                 scene.has_track = true;
                 scene.playing = true;
                 scene.title = "DIA VERAO";
-                scene.artist = "DotIsle";
+                scene.artist = "N.E.K.O";
                 scene.lyric = "同一背景 · 液态玻璃";
                 scene.animate = false;
                 scene.cover_age_ms = 1000.;

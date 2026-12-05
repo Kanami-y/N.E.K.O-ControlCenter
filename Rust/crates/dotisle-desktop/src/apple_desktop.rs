@@ -1525,7 +1525,7 @@ pub fn render_with_extras(
                 let peak = values.map(|a| a.iter().filter_map(|v| v.as_f64()).fold(60000., f64::max)).unwrap_or(60000.);
                 bar_chart_bars(ui, x, r.y1 - 44., w, 108., values, peak, accent, dark);
                 draw::circle(ui.scene, x + 4., r.y1 - 21., 2.5, accent);
-                ui.label("近7天 · 仅统计点屿运行期间", x + 11., r.y1 - 27., 9.5, muted, false, w - 12.);
+                ui.label("近7天 · 仅统计N.E.K.O 控制中心运行期间", x + 11., r.y1 - 27., 9.5, muted, false, w - 12.);
             }
         }
         Kind::FocusStats => {

@@ -11,13 +11,17 @@ on:
       version:
         description: Release version without the leading v
         required: true
-        default: "5.2.1"
+        default: "5.4.0"
       publish:
         description: Publish the release instead of leaving a draft
         type: boolean
         default: false
       verify_only:
         description: Build and verify artifacts without creating a release
+        type: boolean
+        default: false
+      legacy_compat:
+        description: Also emit LyricIsland-named OTA compatibility assets
         type: boolean
         default: false
 
@@ -101,7 +105,7 @@ jobs:
           # This step runs in Go/settings-center, so $pwd is NOT the repository root: resolve the
           # output through GITHUB_WORKSPACE and create target/release first. The packaging step
           # reads "$pwd/target/release" at the root, so both paths must be the same directory.
-          $dst=Join-Path $env:GITHUB_WORKSPACE 'target/release/LyricIsland.Center.exe'
+          $dst=Join-Path $env:GITHUB_WORKSPACE 'target/release/NekoControlCenter.Center.exe'
           New-Item -ItemType Directory -Force (Split-Path -LiteralPath $dst) | Out-Null
           $goZip=Join-Path $env:RUNNER_TEMP 'go1.27.3.windows-amd64.zip'
           Invoke-WebRequest 'https://go.dev/dl/go1.27.3.windows-amd64.zip' -OutFile $goZip
@@ -138,38 +142,38 @@ jobs:
         run: |
           $out=Join-Path $pwd 'publish/release-output'
           New-Item -ItemType Directory -Force $out | Out-Null
-          if ('${{ inputs.verify_only }}' -eq 'true') {
-            Copy-Item release-notes/DotIsle-Modular-Verification.md "$out/DotIsle-$env:VERSION-Notes.md"
-          } else {
-          Copy-Item "release-notes/DotIsle-$env:VERSION-Notes.md" $out
-          }
+          $notes=if ('${{ inputs.verify_only }}' -eq 'true') {'release-notes/N.E.K.O-Modular-Verification.md'} else {"release-notes/N.E.K.O-$env:VERSION-Notes.md"}
+          if(-not(Test-Path -LiteralPath $notes)){$notes=$notes.Replace('N.E.K.O','DotIsle')}
+          Copy-Item -LiteralPath $notes -Destination "$out/NekoControlCenter-$env:VERSION-Notes.md"
           python build/package_preflight.py --binary-dir "$pwd/target/release" --output $out --version $env:VERSION --shader-cache "$pwd/Assets/ShaderCache/Hybrid29" --iscc $env:INNO_SETUP_COMPILER
           if($LASTEXITCODE -ne 0){throw 'Packaging preflight failed'}
-          python build/package_release.py --binary-dir "$pwd/target/release" --output $out --work-dir "$env:RUNNER_TEMP/package" --iscc $env:INNO_SETUP_COMPILER --version $env:VERSION --shader-cache "$pwd/Assets/ShaderCache/Hybrid29"
+          $compat=@();if('${{ inputs.legacy_compat }}' -eq 'true'){$compat=@('--legacy-compat')}
+          python build/package_release.py --binary-dir "$pwd/target/release" --output $out --work-dir "$env:RUNNER_TEMP/package" --iscc $env:INNO_SETUP_COMPILER --version $env:VERSION --shader-cache "$pwd/Assets/ShaderCache/Hybrid29" @compat
           if($LASTEXITCODE -ne 0){throw 'Packaging failed'}
-          python build/package_modules.py --runtime "$out/DotIsle-$env:VERSION" --output $out --version $env:VERSION
+          python build/package_modules.py --runtime "$out/NekoControlCenter-$env:VERSION" --output $out --version $env:VERSION @compat
           if($LASTEXITCODE -ne 0){throw 'Module packaging failed'}
-          git archive --format=zip --prefix="DotIsle-$env:VERSION-Source/" -o "$out/DotIsle-$env:VERSION-Source.zip" HEAD
+          git archive --format=zip --prefix="NekoControlCenter-$env:VERSION-Source/" -o "$out/NekoControlCenter-$env:VERSION-Source.zip" HEAD
 
           if($LASTEXITCODE -ne 0){throw 'Source archive failed'}
 
-          if(-not(Test-Path -LiteralPath "$out/DotIsle-$env:VERSION-Source.zip")){throw 'Source archive was not created'}
-          $index=Join-Path $out "LyricIsland-$env:VERSION-Modules.json"
-          "$((Get-FileHash $index -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($index))" | Add-Content "$out/LyricIsland-$env:VERSION-SHA256.txt" -Encoding ascii
+          if(-not(Test-Path -LiteralPath "$out/NekoControlCenter-$env:VERSION-Source.zip")){throw 'Source archive was not created'}
+          $index=Join-Path $out "NekoControlCenter-$env:VERSION-Modules.json"
+          "$((Get-FileHash $index -Algorithm SHA256).Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($index))" | Add-Content "$out/NekoControlCenter-$env:VERSION-SHA256.txt" -Encoding ascii
           $lines=@()
-          Get-ChildItem $out -File | Where-Object {$_.Name -ne "DotIsle-$env:VERSION-SHA256.txt"} | Sort-Object Name | ForEach-Object {
+          Get-ChildItem $out -File | Where-Object {$_.Name -ne "NekoControlCenter-$env:VERSION-SHA256.txt"} | Sort-Object Name | ForEach-Object {
             $lines += "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
           }
-          $lines | Set-Content "$out/DotIsle-$env:VERSION-SHA256.txt" -Encoding ascii
+          $lines | Set-Content "$out/NekoControlCenter-$env:VERSION-SHA256.txt" -Encoding ascii
 
       - name: Require the MyGo control center in the packaged runtime
         run: |
           $out=Join-Path $pwd 'publish/release-output'
-          $center="$out/DotIsle-$env:VERSION/LyricIsland.Center.exe"
+          $center="$out/NekoControlCenter-$env:VERSION/NekoControlCenter.Center.exe"
           if(-not(Test-Path -LiteralPath $center)){throw "Packaged runtime is missing the control center: $center"}
           if((Get-Item -LiteralPath $center).Length -le 0){throw "Packaged control center is empty: $center"}
           $modules=@(Get-ChildItem (Split-Path -LiteralPath $center) -Filter 'dotisle_*.dll' -File)
-          $inventory=Get-Content -Raw -LiteralPath "$out/DotIsle-$env:VERSION/Assets/RuntimeFiles.json" | ConvertFrom-Json -AsHashtable
+          $inventory=Get-Content -Raw -LiteralPath "$out/NekoControlCenter-$env:VERSION/Assets/RuntimeFiles.json" | ConvertFrom-Json -AsHashtable
+          if($inventory.product -ne 'NekoControlCenter'){throw 'Runtime inventory has the wrong product identity'}
           $declared=@($inventory.files.Keys | Where-Object { $_ -match '^dotisle_[^/]+\.dll$' })
           if(@(Compare-Object @($modules.Name) $declared).Count -ne 0){throw 'Packaged modules do not match the runtime inventory'}
           Write-Host "Control center packaged: $center ($((Get-Item -LiteralPath $center).Length) bytes); dotisle modules: $($modules.Count)"
@@ -200,7 +204,7 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'OTA confirmation test failed'}
           $dir=Join-Path $pwd 'validation'
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
-          $updater=Join-Path $pwd "publish/release-output/DotIsle-$env:VERSION/LyricIsland.Updater.exe"
+          $updater=Join-Path $pwd "publish/release-output/NekoControlCenter-$env:VERSION/NekoControlCenter.Updater.exe"
           $report=Join-Path $dir 'ota-self-test.json'
           $proc=Start-Process -FilePath $updater -ArgumentList @('--self-test', ('"'+$report+'"')) -WindowStyle Hidden -Wait -PassThru
           if($proc.ExitCode -ne 0 -or (Get-Content -LiteralPath $report -Raw | ConvertFrom-Json).success -ne $true){throw 'Packaged OTA transaction verification failed'}
@@ -213,7 +217,7 @@ jobs:
           $tag="v$env:VERSION"
           gh release view $tag --json isDraft,isPrerelease,assets 2>$null
           if($LASTEXITCODE -eq 0){throw "Release $tag already exists; inspect it before replacement"}
-          $releaseArgs=@('release','create',$tag,'--target',$env:GITHUB_SHA,'--draft','--title',"点屿 DotIsle V$($env:VERSION -replace '\.0-rc','RC')",'--notes-file',"publish/public-release/DotIsle-$env:VERSION-Notes.md")
+          $releaseArgs=@('release','create',$tag,'--target',$env:GITHUB_SHA,'--draft','--title',"N.E.K.O 控制中心 V$($env:VERSION -replace '\.0-rc','RC')",'--notes-file',"publish/public-release/NekoControlCenter-$env:VERSION-Notes.md")
           if($env:PRERELEASE -eq 'true'){$releaseArgs+='--prerelease'}
           gh @releaseArgs
           if($LASTEXITCODE -ne 0){throw 'Draft release creation failed'}
@@ -250,7 +254,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-release-${{ env.VERSION }}
+          name: neko-windows-release-${{ env.VERSION }}
           retention-days: 7
           path: |
             publish/release-output/**

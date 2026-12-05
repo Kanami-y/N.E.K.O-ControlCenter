@@ -629,7 +629,7 @@ func (a *App) notificationPrefsBody(c *ui.Context, p *Palette, x, y, w float32) 
 	}
 	y = leafHeading(c, p, "通知记录", x, y, w)
 	y = a.leafToggles(c, p, x, y, w, []leafToggleRow{
-		{"保留通知历史", "仅保留点屿实际接收的记录。", "NotificationHistoryEnabled", true},
+		{"保留通知历史", "仅保留 N.E.K.O 实际接收的记录。", "NotificationHistoryEnabled", true},
 	})
 	y = a.leafRange(c, p, x, y, w, "历史保留时间", "NotificationHistoryDays", 7, 1, 30, "天", func(v float64) {
 		a.pushNative("NotificationHistoryDays", int(v))
@@ -675,7 +675,7 @@ func leafUpdateStatus(phase string) string {
 	case "applying":
 		return "正在安装更新"
 	case "restarting":
-		return "正在重启点屿"
+		return "正在重启 N.E.K.O"
 	case "completed":
 		return "更新已完成"
 	case "failed":
@@ -695,7 +695,7 @@ func (a *App) windowBody(c *ui.Context, p *Palette, x, y, w float32) float32 {
 	y = leafHeading(c, p, "启动与窗口", x, y, w)
 	y = a.leafToggles(c, p, x, y, w, []leafToggleRow{
 		{"开机启动", "登录 Windows 后驻留托盘。", "AutoStart", true},
-		{"设置开场动画", "Rossela 字标落墨入场，随后淡入控制中心；点击可跳过。", "StartupSignatureEnabled", true},
+		{"设置开场动画", "N.E.K.O 字标揭示入场，随后淡入控制中心；点击可跳过。", "StartupSignatureEnabled", true},
 		{"开机问候", "启动时显示昨日用机时长和今日天气。", "StartupGreetingEnabled", true},
 	})
 	y = leafHeading(c, p, "天气与日常", x, y, w)
@@ -707,7 +707,7 @@ func (a *App) windowBody(c *ui.Context, p *Palette, x, y, w float32) float32 {
 	y = a.leafToggles(c, p, x, y, w, []leafToggleRow{
 		{"降水与降雪提醒", "提前约两小时提醒预计降水时段，精度随小时或三小时来源而定。", "WeatherAlertsEnabled", true},
 	})
-	y = leafAction(c, p, x, y, w, "用机时长", "本机记录；锁屏、休眠和连续 5 分钟无操作时不计时，从启用点屿时开始累计。", "查看概览", func() { a.navigate(PageHome) })
+	y = leafAction(c, p, x, y, w, "用机时长", "本机记录；锁屏、休眠和连续 5 分钟无操作时不计时，从启用 N.E.K.O 时开始累计。", "查看概览", func() { a.navigate(PageHome) })
 	y = leafChoices(c, p, x, y, w, "控制中心打开页面", [][2]string{
 		{"概览", "overview"}, {"灵动岛", "island"}, {"计时", "timers"},
 		{"待办", "todos"}, {"设置", "settings"},
@@ -1125,7 +1125,7 @@ func (a *App) moduleManagerBody(c *ui.Context, p *Palette, x, y, w float32) floa
 		id := mod[0]
 		settingCard(c, x, y, w, 112, s.Container)
 		Label(c, mod[1], x+20, y+15, 17, s.OnSurface, true, w-365)
-		Label(c, fmt.Sprintf("dotisle_%s.dll · %s · API 1", id, a.leafModuleVersion(id)),
+		Label(c, fmt.Sprintf("%s · %s · API 1", id, a.leafModuleVersion(id)),
 			x+20, y+55, 12, s.OnSurfaceVariant, false, w-365)
 		// platform::choose_module: native file dialog, then moduleStage {"id","path"}.
 		Button(c, p, "选择替换"+id, x+w-324, y+34, 142, 42, "选择替换 DLL", "", !busy, !busy, func() {

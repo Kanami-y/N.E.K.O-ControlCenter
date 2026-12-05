@@ -7,7 +7,7 @@ pub fn inspect(path:&std::path::Path)->Result<Value,String>{
   let symbol=|name:&str|GetProcAddress(handle,CString::new(name).unwrap().as_ptr().cast());let call=symbol("dotisle_service_call");let free=symbol("dotisle_service_free");
   if !call.is_null()&&!free.is_null(){let lib=Library{_handle:handle as usize,call:std::mem::transmute(call),free:std::mem::transmute(free)};let mut info=lib.invoke(&json!({"method":"describe"}))?;let health=lib.invoke(&json!({"method":"health"}))?;if health["success"]!=true{return Err("模块未通过兼容性自检".into());}info["health"]=health;return Ok(info);}
   let abi=symbol("dotisle_module_abi");let kind=symbol("dotisle_module_kind");
-  if abi.is_null()||kind.is_null(){return Err("文件不是点屿内部模块".into());}
+  if abi.is_null()||kind.is_null(){return Err("文件不是N.E.K.O 控制中心内部模块".into());}
   let abi:unsafe extern "C" fn()->u32=std::mem::transmute(abi);let kind:unsafe extern "C" fn()->u32=std::mem::transmute(kind);
   let id=match kind(){1=>"core",2=>"settings",_=>return Err("模块角色无效".into())};let mut v=metadata(id,"unknown");v["abi"]=json!(abi());Ok(v)
  }

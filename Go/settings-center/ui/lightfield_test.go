@@ -107,7 +107,7 @@ func TestOpticalExtraCaptures(t *testing.T) {
 				"pendingPage": "",
 				"version":     "5.2.0",
 				"title":       "Quiet Light & Optical Glass",
-				"artist":      "DotIsle Acoustic",
+				"artist":      "N.E.K.O Acoustic",
 				"isPlaying":   true,
 				"settings": map[string]any{
 					"SettingsTheme": theme,

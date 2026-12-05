@@ -1734,7 +1734,7 @@ fn create_canvas(
     dashboard_open: bool,
 ) -> Option<MonitorCanvas> {
     let attrs = Window::default_attributes()
-        .with_title("DotIsle Allegro Canvas")
+        .with_title("N.E.K.O Allegro Canvas")
         .with_decorations(false)
         .with_transparent(true)
         .with_no_redirection_bitmap(true)

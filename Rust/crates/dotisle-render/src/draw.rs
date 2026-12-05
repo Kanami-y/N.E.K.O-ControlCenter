@@ -1439,10 +1439,10 @@ mod deferred_font_tests {
         let mut text = Text::new_lazy_japanese();
         assert_eq!(text.deferred_faces.len(), THEME_FONTS.len());
         let initial = text.registered.len();
-        assert!(text.face_width("Noto Serif SC", "点屿", 24., 600) > 0.);
+        assert!(text.face_width("Noto Serif SC", "N.E.K.O 控制中心", 24., 600) > 0.);
         assert_eq!(text.registered.len(), initial + 1);
         assert_eq!(text.deferred_faces.len(), THEME_FONTS.len() - 1);
-        text.face_width("Noto Serif SC", "点屿", 24., 600);
+        text.face_width("Noto Serif SC", "N.E.K.O 控制中心", 24., 600);
         assert_eq!(text.registered.len(), initial + 1);
         assert!(!text.system_fonts);
     }
@@ -1460,7 +1460,7 @@ mod deferred_font_tests {
         text.set_family("Noto Sans SC");
         assert_eq!(text.registered.len(), initial);
         assert!(!text.system_fonts);
-        assert!(text.face_width("Noto Sans SC", "点屿 Memory 123", 16., 600) > 0.);
+        assert!(text.face_width("Noto Sans SC", "N.E.K.O 控制中心 Memory 123", 16., 600) > 0.);
         assert_eq!(text.registered.len(), initial);
         assert!(!text.system_fonts);
     }

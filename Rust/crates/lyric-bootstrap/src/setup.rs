@@ -1,4 +1,4 @@
-//! Command line entry points shared by DotIsle.Setup.exe and Uninstall.exe.
+//! Command line entry points shared by NekoControlCenter.Setup.exe and Uninstall.exe.
 
 use crate::error::{Error, Result};
 use crate::paths;
@@ -26,7 +26,7 @@ pub fn run(args: Vec<String>) -> i32 {
             if console_mode(&args) {
                 eprintln!("{error}");
             } else {
-                win::message_box(&error.to_string(), "点屿安装", true);
+                win::message_box(&error.to_string(), lyric_core::brand::DISPLAY_NAME, true);
             }
             1
         }
@@ -47,7 +47,7 @@ fn dispatch(args: &[String]) -> Result<i32> {
     if args.len() == 2 && args[0] == "--verify-package" {
         let root = paths::full_path(&args[1])?;
         payload::extract_payload(&payload::verified_install_payload()?, &root)?;
-        payload::write_verification(&root, &root.join("LyricIsland.exe"), false)?;
+        payload::write_verification(&root, &root.join(lyric_core::brand::EXE), false)?;
         return Ok(0);
     }
     if (args.len() == 3 || args.len() == 5) && args[0] == "--test-install" {
@@ -88,7 +88,7 @@ fn dispatch(args: &[String]) -> Result<i32> {
         return Ok(0);
     }
     let migration = value_after(args, "--migrate-data").map(|value| paths::full_path(value)).transpose()?;
-    let _gate = win::NamedMutex::acquire("Local.DotIsle.Setup")?;
+    let _gate = win::NamedMutex::acquire("Local.NekoControlCenter.Setup")?;
     if _gate.is_none() { return Ok(0); }
     ui::install_wizard(migration)?;
     Ok(0)

@@ -128,7 +128,7 @@ fn stage_packages(target: &Path, version: &str, scratch: &Path, index: &Index, r
         drop(zip);
         paths::remove_file_if_present(&archive)?;
     }
-    paths::write_json(&stage.join(payload::RUNTIME_INVENTORY), &json!({"schemaVersion":1,"product":"DotIsle","version":version,"files":inventory}))?;
+    paths::write_json(&stage.join(payload::RUNTIME_INVENTORY), &json!({"schemaVersion":1,"product":lyric_core::brand::PRODUCT_ID,"version":version,"files":inventory}))?;
     let prepared = Prepared { stage, unchanged };
     prepared.check_unchanged(target)?;
     Ok(prepared)

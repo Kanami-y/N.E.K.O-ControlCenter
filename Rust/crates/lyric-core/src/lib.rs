@@ -1,4 +1,5 @@
-//! DotIsle playback, lyric processing and shared interface geometry.
+//! N.E.K.O playback, lyric processing and shared interface geometry.
+pub mod brand;
 pub mod models;
 pub mod identity;
 

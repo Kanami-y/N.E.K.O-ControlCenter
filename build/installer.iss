@@ -1,19 +1,19 @@
 #ifndef AppVersion
-  #define AppVersion "5.3.2"
+  #define AppVersion "5.4.0"
 #endif
 #ifndef AppId
-  #define AppId "DotIsle"
+  #define AppId "NekoControlCenter"
 #endif
 #ifndef OutputBase
-  #define OutputBase "DotIsle-" + AppVersion + "-Setup"
+  #define OutputBase "NekoControlCenter-" + AppVersion + "-Setup"
 #endif
 [Setup]
 AppId={#AppId}
-AppName=点屿 DotIsle
+AppName=N.E.K.O 控制中心
 AppVersion={#AppVersion}
-AppPublisher=Heiamer
-DefaultDirName={localappdata}\Programs\DotIsle
-DefaultGroupName=DotIsle
+AppPublisher=N.E.K.O contributors
+DefaultDirName={localappdata}\Programs\NekoControlCenter
+DefaultGroupName=N.E.K.O
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -21,9 +21,9 @@ WizardStyle=modern
 DisableWelcomePage=no
 DisableDirPage=no
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\LyricIsland.exe
-UninstallDisplayName=点屿 DotIsle
-SetupIconFile=..\Assets\LyricIsland-v3.ico
+UninstallDisplayIcon={app}\NekoControlCenter.exe
+UninstallDisplayName=N.E.K.O 控制中心
+SetupIconFile=..\Assets\NekoControlCenter.ico
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBase}
 ; One solid 64 MiB dictionary keeps repeated font and runtime data in reach.
@@ -31,7 +31,7 @@ Compression=lzma2/ultra64
 LZMANumBlockThreads=1
 SolidCompression=yes
 CloseApplications=yes
-CloseApplicationsFilter=LyricIsland.exe,LyricIsland.Center.exe,LyricIsland.Settings.exe,LyricIsland.Updater.exe
+CloseApplicationsFilter=NekoControlCenter.exe,NekoControlCenter.Center.exe,NekoControlCenter.Updater.exe,LyricIsland.exe,LyricIsland.Center.exe,LyricIsland.Settings.exe,LyricIsland.Updater.exe
 RestartApplications=no
 SetupLogging=yes
 
@@ -46,17 +46,17 @@ Name: desktopicon; Description: "创建桌面快捷方式"; Flags: unchecked
 ; Inno matches Excludes case-insensitively, so unins* also swallows Uninstall.exe - the Rust
 ; maintenance program the uninstaller copies to {tmp} before it runs. Without it every uninstall
 ; stops with "uninstall maintenance program missing".
-Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "DotIsle.Setup.exe,OtaInstall.json,Portable.json,Installed.json,Data\*,Logs\*,unins000.*"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#StageDir}\Uninstall.exe"; DestDir: "{tmp}"; DestName: "DotIsle.Maintenance.exe"; Flags: dontcopy
+Source: "{#StageDir}\*"; DestDir: "{app}"; Excludes: "NekoControlCenter.Setup.exe,NekoControlCenter-*-Setup.exe,DotIsle.Setup.exe,DotIsle-*-Setup.exe,OtaInstall.json,Portable.json,Installed.json,Data\*,Logs\*,unins000.*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDir}\Uninstall.exe"; DestDir: "{tmp}"; DestName: "NekoControlCenter.Maintenance.exe"; Flags: dontcopy
 ; The QA engine embeds a second complete payload. Keep it out of public installers.
 #ifdef IncludeVerifyEngine
-Source: "{#EngineFile}"; DestDir: "{tmp}"; DestName: "DotIsle.Verify.exe"; Flags: dontcopy
+Source: "{#EngineFile}"; DestDir: "{tmp}"; DestName: "NekoControlCenter.Verify.exe"; Flags: dontcopy
 #endif
 
 [Icons]
-Name: "{group}\点屿"; Filename: "{app}\LyricIsland.exe"
-Name: "{group}\卸载点屿"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\点屿"; Filename: "{app}\LyricIsland.exe"; Tasks: desktopicon
+Name: "{group}\N.E.K.O 控制中心"; Filename: "{app}\NekoControlCenter.exe"
+Name: "{group}\卸载 N.E.K.O 控制中心"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\N.E.K.O 控制中心"; Filename: "{app}\NekoControlCenter.exe"; Tasks: desktopicon
 
 [InstallDelete]
 Type: files; Name: "{app}\LyricIsland.Settings.exe"
@@ -64,7 +64,7 @@ Type: files; Name: "{app}\lyric-island-settings.exe"
 Type: files; Name: "{app}\dotisle_settings.dll"
 
 [Run]
-Filename: "{app}\LyricIsland.exe"; Description: "启动点屿"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\NekoControlCenter.exe"; Description: "启动 N.E.K.O 控制中心"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\Installed.json"
@@ -83,9 +83,9 @@ procedure Maintenance(const ExeName, Arguments: String);
 var ExitCode: Integer;
 begin
   if not Exec(ExeName, Arguments, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-    RaiseException('无法启动点屿安装维护程序。');
+    RaiseException('无法启动 N.E.K.O 安装维护程序。');
   if ExitCode <> 0 then
-    RaiseException('点屿安装维护失败，错误码 ' + IntToStr(ExitCode) + '。数据未被擅自清除，请查看安装日志。');
+    RaiseException('N.E.K.O 安装维护失败，错误码 ' + IntToStr(ExitCode) + '。数据未被擅自清除，请查看安装日志。');
 end;
 
 function InitializeSetup: Boolean;
@@ -95,8 +95,8 @@ begin
   VerifyDir := ExpandConstant('{param:VERIFYDIR|}');
   if VerifyDir <> '' then begin
 #ifdef IncludeVerifyEngine
-    ExtractTemporaryFile('DotIsle.Verify.exe');
-    Exec(ExpandConstant('{tmp}\DotIsle.Verify.exe'), '--verify-package ' + Quoted(VerifyDir), '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+    ExtractTemporaryFile('NekoControlCenter.Verify.exe');
+    Exec(ExpandConstant('{tmp}\NekoControlCenter.Verify.exe'), '--verify-package ' + Quoted(VerifyDir), '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
 #endif
     Result := False;
   end;
@@ -106,12 +106,12 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Args, Migration: String;
 begin
   Result := '';
-  ExtractTemporaryFile('DotIsle.Maintenance.exe');
-  Args := '--inno-prepare --install-dir ' + Quoted(ExpandConstant('{app}')) + ' --record ' + Quoted(ExpandConstant('{tmp}\DotIsle.Migration.json'));
+  ExtractTemporaryFile('NekoControlCenter.Maintenance.exe');
+  Args := '--inno-prepare --install-dir ' + Quoted(ExpandConstant('{app}')) + ' --record ' + Quoted(ExpandConstant('{tmp}\NekoControlCenter.Migration.json'));
   Migration := ExpandConstant('{param:MIGRATEDATA|}');
   if Migration <> '' then Args := Args + ' --migrate-data ' + Quoted(Migration);
   try
-    Maintenance(ExpandConstant('{tmp}\DotIsle.Maintenance.exe'), Args);
+    Maintenance(ExpandConstant('{tmp}\NekoControlCenter.Maintenance.exe'), Args);
   except
     Result := GetExceptionMessage;
   end;
@@ -121,7 +121,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var Args, DataDir: String;
 begin
   if CurStep = ssPostInstall then begin
-    Args := '--inno-finalize --install-dir ' + Quoted(ExpandConstant('{app}')) + ' --record ' + Quoted(ExpandConstant('{tmp}\DotIsle.Migration.json')) + ' --registry-key ' + Quoted('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppId}_is1');
+    Args := '--inno-finalize --install-dir ' + Quoted(ExpandConstant('{app}')) + ' --record ' + Quoted(ExpandConstant('{tmp}\NekoControlCenter.Migration.json')) + ' --registry-key ' + Quoted('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppId}_is1');
     DataDir := ExpandConstant('{param:DATADIR|}');
     if DataDir <> '' then Args := Args + ' --data-dir ' + Quoted(DataDir);
     Maintenance(ExpandConstant('{app}\Uninstall.exe'), Args);
@@ -136,11 +136,11 @@ begin
   if not UninstallSilent then begin
     Form := CreateCustomForm(430, 180, False, False);
     try
-      Form.Caption := '卸载点屿';
+      Form.Caption := '卸载 N.E.K.O 控制中心';
       Form.ClientWidth := ScaleX(430); Form.ClientHeight := ScaleY(180);
       Info := TNewStaticText.Create(Form); Info.Parent := Form;
       Info.SetBounds(ScaleX(24), ScaleY(20), ScaleX(380), ScaleY(48));
-      Info.Caption := '卸载点屿程序。你可以选择是否保留设置、待办、流程、历史记录及缓存。'; Info.WordWrap := True;
+      Info.Caption := '卸载 N.E.K.O 控制中心。你可以选择是否保留设置、待办、流程、历史记录及缓存。'; Info.WordWrap := True;
       Keep := TNewCheckBox.Create(Form); Keep.Parent := Form;
       Keep.SetBounds(ScaleX(24), ScaleY(82), ScaleX(380), ScaleY(24));
       Keep.Caption := '保留用户数据（取消勾选将一并清除）'; Keep.Checked := True;
@@ -157,9 +157,9 @@ begin
     end;
   end;
   if Result then begin
-    CleanupExe := ExpandConstant('{tmp}\DotIsle.Cleanup.exe');
+    CleanupExe := ExpandConstant('{tmp}\NekoControlCenter.Cleanup.exe');
     if not CopyFile(ExpandConstant('{app}\Uninstall.exe'), CleanupExe, False) then begin
-      MsgBox('卸载维护程序缺失，请重新安装点屿后卸载。', mbError, MB_OK); Result := False;
+      MsgBox('卸载维护程序缺失，请重新安装 N.E.K.O 控制中心后卸载。', mbError, MB_OK); Result := False;
     end;
   end;
 end;

@@ -98,7 +98,7 @@ func (a *App) navigation(c *ui.Context, w, h float32) {
 						pc.Line(r.X+r.W-0.5, r.Y, r.X+r.W-0.5, r.Y+r.H, 1, edge)
 					})
 				}
-				Label(c, "点屿", 20, 18, 20, s.OnSurface, true, panelW-76).IgnoreInput(true)
+				Label(c, AppShortName, 20, 18, 20, s.OnSurface, true, panelW-76).IgnoreInput(true)
 				Label(c, "控制中心", 20, 46, 12, s.OnSurfaceVariant, false, panelW-76).IgnoreInput(true)
 				IconButton(c, &p, "关闭导航", panelW-50, 18, 34, 34, "close", false, true, func() { a.navigationOpen = false })
 				settingSeparator(c, &p, 18, 74, panelW-36)

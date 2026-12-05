@@ -2,6 +2,8 @@
 import argparse, hashlib, json, pathlib, re, zipfile
 
 INVENTORY = 'Assets/RuntimeFiles.json'
+PRODUCT = 'NekoControlCenter'
+LEGACY_PRODUCTS = ('DotIsle',)
 
 def digest(path):
     with path.open('rb') as stream:
@@ -18,10 +20,10 @@ def group(path):
     if '/' not in path and path.lower().endswith(('.dll', '.exe')): return 'binary-' + path.replace('.', '-').lower()
     return 'documentation'
 
-def build(runtime, output, version):
+def build(runtime, output, version, legacy_compat=False):
     output.mkdir(parents=True, exist_ok=True)
     inventory = json.loads((runtime / INVENTORY).read_text(encoding='utf-8'))
-    if (inventory['schemaVersion'], inventory['product'], inventory['version']) != (1, 'DotIsle', version):
+    if (inventory['schemaVersion'], inventory['version']) != (1, version) or inventory['product'] not in (PRODUCT, *LEGACY_PRODUCTS):
         raise ValueError('Wrong runtime inventory version')
     groups = {}
     actual = {}
@@ -32,7 +34,7 @@ def build(runtime, output, version):
         if name == INVENTORY: continue
         actual[name] = digest(path)
         groups.setdefault(group(name), []).append((name, path, actual[name]))
-    if actual != inventory['files'] or not {'LyricIsland.exe', 'Portable.json'} <= actual.keys():
+    if actual != inventory['files'] or not ({'NekoControlCenter.exe', 'LyricIsland.exe'} & actual.keys()) or 'Portable.json' not in actual:
         raise ValueError('Runtime files do not match the full OTA inventory')
     packages = []
     for module, files in sorted(groups.items()):
@@ -43,10 +45,13 @@ def build(runtime, output, version):
                 info = zipfile.ZipInfo('Module/' + name, (2020,1,1,0,0,0))
                 z.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
         packages.append(dict(id=module, archive=archive.name, sha256=digest(archive), bytes=archive.stat().st_size, files={n:h for n,_,h in files}))
-    index = output / f'LyricIsland-{version}-Modules.json'
+    index = output / f'{PRODUCT}-{version}-Modules.json'
     index.write_text(json.dumps(dict(schemaVersion=2, version=version, runtimeVersion=version, packages=packages), ensure_ascii=False, indent=2), encoding='utf-8')
+    if legacy_compat:
+        shutil_copy = output / f'LyricIsland-{version}-Modules.json'
+        shutil_copy.write_bytes(index.read_bytes())
     return index
 
 if __name__ == '__main__':
-    p=argparse.ArgumentParser(); p.add_argument('--runtime',type=pathlib.Path,required=True);p.add_argument('--output',type=pathlib.Path,required=True);p.add_argument('--version',required=True)
-    a=p.parse_args();build(a.runtime,a.output,a.version)
+    p=argparse.ArgumentParser(); p.add_argument('--runtime',type=pathlib.Path,required=True);p.add_argument('--output',type=pathlib.Path,required=True);p.add_argument('--version',required=True);p.add_argument('--legacy-compat',action='store_true')
+    a=p.parse_args();build(a.runtime,a.output,a.version,a.legacy_compat)

@@ -108,7 +108,7 @@ unsafe fn open_request(connection:&Owned,path:&str,upgrade:bool)->Result<Owned,S
 pub fn page_ready(pid:u32,port:u16)->bool{
  if !available(pid,port){return false}
  unsafe{
-  let agent=wide("DotIsle/3.1.3 LocalMusicControl");let host=wide("127.0.0.1");
+  let agent=wide(lyric_core::brand::USER_AGENT);let host=wide("127.0.0.1");
   let Ok(session)=Owned::new(WinHttpOpen(agent.as_ptr(),1,null(),null(),0))else{return false};
   if WinHttpSetTimeouts(session.handle(),300,300,300,300)==0{return false}
   let Ok(connection)=Owned::new(WinHttpConnect(session.handle(),host.as_ptr(),port,0))else{return false};
@@ -138,7 +138,7 @@ fn evaluate(pid:u32,port:u16,expression:&str)->Result<Value,String>{
  if !available(pid,port){return Err(format!("网易云静默控制未开启；请在设置中确认端口 {port}，不会回退到弹窗命令"))}
  let until=Instant::now()+Duration::from_millis(2200);
  unsafe{
-  let agent=wide("DotIsle/3.1.1 LocalMusicControl");let host=wide("127.0.0.1");
+  let agent=wide(lyric_core::brand::USER_AGENT);let host=wide("127.0.0.1");
   let session=Owned::new(WinHttpOpen(agent.as_ptr(),1,null(),null(),0))?;
   if WinHttpSetTimeouts(session.handle(),500,500,500,500)==0{return Err(native_error())}
   let connection=Owned::new(WinHttpConnect(session.handle(),host.as_ptr(),port,0))?;

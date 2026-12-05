@@ -132,7 +132,7 @@ func TestStateAccessors(t *testing.T) {
 	if app.trackTitle() != "此刻，留一点空白" {
 		t.Errorf("trackTitle = %q", app.trackTitle())
 	}
-	if app.trackArtist() != "打开音乐播放器，点屿会自动连接" {
+	if app.trackArtist() != "打开音乐播放器，N.E.K.O 会自动连接" {
 		t.Errorf("trackArtist = %q", app.trackArtist())
 	}
 }

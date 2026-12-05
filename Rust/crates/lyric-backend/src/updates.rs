@@ -9,8 +9,8 @@ pub fn installed_version()->String {
  if state["schemaVersion"]==1 && state["runtimeVersion"]==runtime_version() {if let Some(v)=state["version"].as_str().filter(|v|release_version(v).is_some()){return v.into();}}
  runtime_version().into()
 }
-pub const RELEASES:&str="https://github.com/Heiamer/DotIsle/releases/latest";
-const RELEASE_MANIFEST:&str="https://raw.githubusercontent.com/Heiamer/DotIsle/main/Assets/UpdateManifest.json";
+pub const RELEASES:&str="https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/latest";
+const RELEASE_MANIFEST:&str="https://raw.githubusercontent.com/Kanami-y/N.E.K.O-ControlCenter/main/Assets/UpdateManifest.json";
 fn version(input:&str)->Option<[u32;4]>{
     let input=input.strip_prefix('v').unwrap_or(input);let mini=input.ends_with("mini");let input=if mini{input.strip_suffix("mini").unwrap().trim_end_matches('-')}else{input};
     let parts=input.split('.').collect::<Vec<_>>();
@@ -62,7 +62,7 @@ fn fill_release_notes(result: &mut Value, fetch: impl FnOnce() -> Result<Vec<u8>
 
 fn github_notes(result: &mut Value, tag: &str, version: &str) {
     fill_release_notes(result, || crate::http::request_system(
-        &format!("https://github.com/Heiamer/DotIsle/releases/download/{tag}/DotIsle-{version}-Notes.md"),
+        &format!("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/{tag}/NekoControlCenter-{version}-Notes.md"),
         &crate::http::RequestContext::new(Duration::from_secs(5)), 32 * 1024,
     ));
 }
@@ -93,7 +93,7 @@ fn check_mirror(host:&str,repo:&str,label:&str,channel:&str)->Result<Value,Strin
  result["source"]=json!(label);result["url"]=json!(format!("https://{host}/{slug}/releases/tag/{tag}"));
  if result["newer"]==true{
   let v=tag.trim_start_matches('v');
-  let pairs=[(format!("DotIsle-{v}-SHA256.txt"),format!("DotIsle-{v}-Portable.7z")),(format!("LyricIsland-{v}-SHA256.txt"),format!("LyricIsland-{v}-Portable.zip"))];
+  let pairs=[(format!("NekoControlCenter-{v}-SHA256.txt"),format!("NekoControlCenter-{v}-Portable.7z")),(format!("NekoControlCenter-{v}-SHA256.txt"),format!("NekoControlCenter-{v}-Portable.zip"))];
   let direct=|name:&str|release["assets"].as_array().and_then(|items|items.iter().find(|item|item["name"].as_str()==Some(name))).and_then(|item|item["browser_download_url"].as_str()).map(str::to_owned);
   let mut found=false;
   for (manifest_name,package_name) in &pairs{
@@ -150,15 +150,15 @@ fn check_github(channel:&str)->Result<Value,String>{
     if channel=="beta" {return check_github_beta()}
     let mut result = check_stable_sources(
         &installed_version(),
-        || crate::http::get_system("https://api.github.com/repos/Heiamer/DotIsle/releases/latest", &crate::http::RequestContext::new(Duration::from_secs(10))),
+        || crate::http::get_system("https://api.github.com/repos/Kanami-y/N.E.K.O-ControlCenter/releases/latest", &crate::http::RequestContext::new(Duration::from_secs(10))),
         || crate::http::request_system(RELEASES, &crate::http::RequestContext::new(Duration::from_secs(10)), 4 * 1024 * 1024)
             .and_then(|bytes| page_release(&String::from_utf8_lossy(&bytes))),
         || crate::http::get_system(RELEASE_MANIFEST, &crate::http::RequestContext::new(Duration::from_secs(6))),
     )?;
     let tag = result["version"].as_str().ok_or("版本号缺失")?.to_owned();
     let v = tag.trim_start_matches('v');
-    let base = format!("https://github.com/Heiamer/DotIsle/releases/download/{tag}/LyricIsland-{v}");
-    let url = format!("https://github.com/Heiamer/DotIsle/releases/tag/{tag}");
+    let base = format!("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/{tag}/NekoControlCenter-{v}");
+    let url = format!("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/tag/{tag}");
     result["source"] = json!("GitHub");
     result["url"] = json!(url);
     result["manifestUrl"] = json!(format!("{base}-SHA256.txt"));
@@ -169,7 +169,7 @@ fn check_github(channel:&str)->Result<Value,String>{
 
 fn check_github_beta()->Result<Value,String>{
  let ctx=crate::http::RequestContext::new(Duration::from_secs(10));
- let primary=crate::http::get_system("https://api.github.com/repos/Heiamer/DotIsle/releases?per_page=100",&ctx)
+ let primary=crate::http::get_system("https://api.github.com/repos/Kanami-y/N.E.K.O-ControlCenter/releases?per_page=100",&ctx)
   .and_then(|releases|choose_release(&releases,"beta",&installed_version()));
  let (release,warning)=match primary{
   Ok(release)=>(release,None),
@@ -177,7 +177,7 @@ fn check_github_beta()->Result<Value,String>{
    // Unlike /latest, the public release list also includes prereleases. Keep
    // the beta channel on GitHub when its API is slow or rate limited.
    let ctx=crate::http::RequestContext::new(Duration::from_secs(10));
-   let release=crate::http::request_system("https://github.com/Heiamer/DotIsle/releases",&ctx,4*1024*1024)
+   let release=crate::http::request_system("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases",&ctx,4*1024*1024)
     .and_then(|bytes|page_channel_release(&String::from_utf8_lossy(&bytes),"beta",&installed_version()))
     .map_err(|page_error|format!("测试版 API：{error}；发行列表：{page_error}"))?;
    (release,Some(error))
@@ -188,8 +188,8 @@ fn check_github_beta()->Result<Value,String>{
  if let Some(warning)=warning{result["sourceWarnings"]=json!([format!("GitHub API：{warning}；已使用 GitHub 发行列表")]);}
  let tag=release["tag_name"].as_str().ok_or("版本号缺失")?;
  let v=tag.trim_start_matches('v');
- let base=format!("https://github.com/Heiamer/DotIsle/releases/download/{tag}/LyricIsland-{v}");
- result["source"]=json!("GitHub");result["url"]=json!(format!("https://github.com/Heiamer/DotIsle/releases/tag/{tag}"));
+ let base=format!("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/{tag}/NekoControlCenter-{v}");
+ result["source"]=json!("GitHub");result["url"]=json!(format!("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/tag/{tag}"));
  result["manifestUrl"]=json!(format!("{base}-SHA256.txt"));result["zipUrl"]=json!(format!("{base}-Portable.zip"));
  github_notes(&mut result,tag,v);Ok(result)
 }
@@ -281,7 +281,7 @@ fn page_channel_release(html:&str,channel:&str,current:&str)->Result<Value,Strin
    if attribute[1].eq_ignore_ascii_case("href"){href=attribute.get(2).map(|m|m.as_str());}else{class=attribute.get(2).map(|m|m.as_str());}
   }
   if !class.is_some_and(|c|c.split_whitespace().any(|v|v=="Link--primary")){continue}
-  let Some(tag)=href.and_then(|url|url.strip_prefix("https://github.com").unwrap_or(url).strip_prefix("/Heiamer/DotIsle/releases/tag/"))else{continue};
+  let Some(tag)=href.and_then(|url|url.strip_prefix("https://github.com").unwrap_or(url).strip_prefix("/Kanami-y/N.E.K.O-ControlCenter/releases/tag/"))else{continue};
   let Some(version)=release_version(tag)else{continue};
   // GitHub can mark a numeric tag as a preview; read the title's badge too.
   let tail=&html[link.end()..];
@@ -303,7 +303,7 @@ fn page_release(html:&str)->Result<Value,String>{
             else{content=attribute.get(2).map(|m|m.as_str());}
         }
         if property!=Some("og:url"){continue}
-        if let Some(tag)=content.and_then(|url|url.strip_prefix("https://github.com").unwrap_or(url).strip_prefix("/Heiamer/DotIsle/releases/tag/")){
+        if let Some(tag)=content.and_then(|url|url.strip_prefix("https://github.com").unwrap_or(url).strip_prefix("/Kanami-y/N.E.K.O-ControlCenter/releases/tag/")){
             if version(tag).is_some(){return Ok(json!({"tag_name":tag}))}
         }
     }
@@ -315,12 +315,12 @@ pub fn install()->Result<Value,String>{
     let version=release["version"].as_str().ok_or("missing version")?.trim_start_matches('v');
     let base=std::env::current_exe().map_err(|e|e.to_string())?.parent().ok_or("missing directory")?.to_path_buf();
     let data=std::env::var_os("LYRICISLAND_NATIVE_DATA").map(std::path::PathBuf::from).unwrap_or_else(||base.join("Data"));
-    let pipe=std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_else(|_|"LyricIsland.Native.Settings.v1".into());
+    let pipe=std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_else(|_|lyric_core::brand::SETTINGS_PIPE.into());
     let state=crate::io::pipe_request(&pipe,&json!({"version":1,"command":"state"}))?;
     let pid=state["processId"].as_u64().ok_or("无法确认正在运行的应用")?;
-    let temp=std::env::temp_dir().join(format!("LyricIsland.UpdateHelper.{}.{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()));
-    std::fs::create_dir(&temp).map_err(|e|e.to_string())?;let helper=temp.join("LyricIsland.Updater.exe");
-    std::fs::copy(base.join("LyricIsland.Updater.exe"),&helper).map_err(|e|e.to_string())?;
+    let temp=std::env::temp_dir().join(format!("NekoControlCenter.UpdateHelper.{}.{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()));
+    std::fs::create_dir(&temp).map_err(|e|e.to_string())?;let helper=temp.join("NekoControlCenter.Updater.exe");
+    std::fs::copy(base.join("NekoControlCenter.Updater.exe"),&helper).map_err(|e|e.to_string())?;
     std::process::Command::new(helper).arg(version).arg(base).arg(data).arg(pid.to_string()).arg(std::process::id().to_string()).arg(pipe).arg(release["manifestUrl"].as_str().unwrap_or("")).arg(release["zipUrl"].as_str().unwrap_or("")).spawn().map_err(|e|e.to_string())?;
     Ok(json!({"success":true,"message":"正在下载并校验更新，完成后会自动重启；下载失败时保留当前版本。"}))
 }
@@ -338,7 +338,7 @@ pub fn install()->Result<Value,String>{
         assert!(describe(&json!({"tag_name":"v5.2.0","draft":true,"body":body}), "5.1.2").is_err());
     }
     #[test]fn repositories_require_expected_hosts_and_two_safe_segments(){assert_eq!(repository("https://gitee.com/team/dotisle.git","gitee.com").unwrap(),"team/dotisle");for url in ["http://gitee.com/a/b","https://evil.test/a/b","https://gitee.com/a/b/extra","https://gitee.com/a/..","https://gitee.com/a/b?q=x"]{assert!(repository(url,"gitee.com").is_err());}}
-    #[test]fn domestic_urls_are_constructed_from_validated_attachment_ids(){let assets=json!([{"name":"LyricIsland-1.3.1-Portable.zip","id":42,"browser_download_url":"https://evil.test"}]);assert_eq!(gitee_asset_url("team/dotisle",7,&assets,"LyricIsland-1.3.1-Portable.zip").unwrap(),"https://gitee.com/api/v5/repos/team/dotisle/releases/7/attach_files/42/download");assert_eq!(mirror_asset_url("gitcode.com","Heiamer/Dotisle",9,&assets,"LyricIsland-1.3.1-Portable.zip").unwrap(),"https://gitcode.com/api/v5/repos/Heiamer/Dotisle/releases/9/attach_files/42/download");assert!(gitee_asset_url("team/dotisle",7,&assets,"missing").is_err());}
+    #[test]fn domestic_urls_are_constructed_from_validated_attachment_ids(){let assets=json!([{"name":"NekoControlCenter-1.3.1-Portable.zip","id":42,"browser_download_url":"https://evil.test"}]);assert_eq!(gitee_asset_url("team/dotisle",7,&assets,"NekoControlCenter-1.3.1-Portable.zip").unwrap(),"https://gitee.com/api/v5/repos/team/dotisle/releases/7/attach_files/42/download");assert_eq!(mirror_asset_url("gitcode.com","Heiamer/Dotisle",9,&assets,"NekoControlCenter-1.3.1-Portable.zip").unwrap(),"https://gitcode.com/api/v5/repos/Heiamer/Dotisle/releases/9/attach_files/42/download");assert!(gitee_asset_url("team/dotisle",7,&assets,"missing").is_err());}
     #[test]fn compares_numeric_versions_and_never_downgrades(){
         assert_eq!(describe(&json!({"tag_name":"v1.10"}),"1.2.0").unwrap()["newer"],true);
         assert_eq!(describe(&json!({"tag_name":"v1.1"}),"1.2.0").unwrap()["newer"],false);
@@ -356,22 +356,22 @@ pub fn install()->Result<Value,String>{
         assert!(describe(&json!({"tag_name":"v3.5.0-rc1"}),"3.2.7").is_err());
     }
     #[test]fn rejects_untrusted_tags_and_preview_releases(){for tag in ["latest","v1.3-beta","v1.3/evil"]{assert!(describe(&json!({"tag_name":tag}),"1.2.0").is_err());}assert!(describe(&json!({"tag_name":"v2.0","prerelease":true}),"1.2.0").is_err());}
-    #[test]fn fallback_reads_only_canonical_repository_metadata(){assert_eq!(page_release(r#"<meta property="og:url" content="/Heiamer/DotIsle/releases/tag/v1.2" />"#).unwrap()["tag_name"],"v1.2");assert!(page_release(r#"<meta property="og:url" content="/other/project/releases/tag/v9.0" />"#).is_err());}
+    #[test]fn fallback_reads_only_canonical_repository_metadata(){assert_eq!(page_release(r#"<meta property="og:url" content="/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v1.2" />"#).unwrap()["tag_name"],"v1.2");assert!(page_release(r#"<meta property="og:url" content="/other/project/releases/tag/v9.0" />"#).is_err());}
     #[test]fn html_fallback_accepts_attribute_order_quotes_and_spacing(){
-        for html in [r#"<META content = 'https://github.com/Heiamer/DotIsle/releases/tag/v2.1.6' data-test='release' property = 'og:url'>"#,
-                     "<meta\ncontent=\"/Heiamer/DotIsle/releases/tag/v2.1.6\"\nproperty=\"og:url\">"]{
+        for html in [r#"<META content = 'https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v2.1.6' data-test='release' property = 'og:url'>"#,
+                     "<meta\ncontent=\"/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v2.1.6\"\nproperty=\"og:url\">"]{
             assert_eq!(page_release(html).unwrap()["tag_name"],"v2.1.6");
         }
-        for html in [r#"<meta data-property='og:url' content='/Heiamer/DotIsle/releases/tag/v9.0'>"#,
-                     r#"<meta property='og:url' content='https://evil.test/Heiamer/DotIsle/releases/tag/v9.0'>"#,
-                     r#"<meta property='og:url' content='/Heiamer/DotIsle/releases/tag/v2.1.6/evil'>"#]{assert!(page_release(html).is_err());}
+        for html in [r#"<meta data-property='og:url' content='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v9.0'>"#,
+                     r#"<meta property='og:url' content='https://evil.test/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v9.0'>"#,
+                     r#"<meta property='og:url' content='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v2.1.6/evil'>"#]{assert!(page_release(html).is_err());}
     }
     #[test]
     fn rate_limited_stable_api_checks_release_page_before_stale_manifest() {
         let result = check_stable_sources(
             "5.0.6",
             || Err("HTTP 403".into()),
-            || page_release(r#"<meta property="og:url" content="https://github.com/Heiamer/DotIsle/releases/tag/v5.0.7">"#),
+            || page_release(r#"<meta property="og:url" content="https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.0.7">"#),
             || panic!("the stale v5.0.6 manifest must not override public release metadata"),
         ).unwrap();
         assert_eq!(result["version"], "v5.0.7");
@@ -405,8 +405,8 @@ pub fn install()->Result<Value,String>{
 pub fn launch_candidate(release:&Value,base:&std::path::Path,data:&std::path::Path,pipe:&str,job:&str,nonce:&str)->Result<(),String>{
  let version=release["version"].as_str().ok_or("缺少更新版本")?.trim_start_matches('v');
  let pid=std::process::id();
- let temp=std::env::temp_dir().join(format!("DotIsle.UpdateHelper.{}",job.replace(['{','}','-'],"")));std::fs::create_dir_all(&temp).map_err(|e|e.to_string())?;
- let helper=temp.join("LyricIsland.Updater.exe");std::fs::copy(base.join("LyricIsland.Updater.exe"),&helper).map_err(|e|e.to_string())?;
+ let temp=std::env::temp_dir().join(format!("NekoControlCenter.UpdateHelper.{}",job.replace(['{','}','-'],"")));std::fs::create_dir_all(&temp).map_err(|e|e.to_string())?;
+ let helper=temp.join("NekoControlCenter.Updater.exe");std::fs::copy(base.join("NekoControlCenter.Updater.exe"),&helper).map_err(|e|e.to_string())?;
  std::process::Command::new(helper).arg(version).arg(base).arg(data).arg(pid.to_string()).arg("0").arg(pipe).arg(release["manifestUrl"].as_str().unwrap_or("")).arg(release["zipUrl"].as_str().unwrap_or("")).arg(job).arg(nonce).arg(release["packageName"].as_str().unwrap_or("")).spawn().map_err(|e|e.to_string())?;Ok(())
 }
 
@@ -436,10 +436,10 @@ pub fn launch_candidate(release:&Value,base:&std::path::Path,data:&std::path::Pa
  assert!(check_sources("beta","5.0.2",||Err("offline".into()),vec![("国内后备源",Box::new(||->Result<Value,String>{Err("offline".into())}))]).is_err());
 }
 #[test]fn public_release_list_fallback_reads_beta_titles_and_rejects_foreign_links(){
- let html=r#"<a class="Link--primary Link" href="/Heiamer/DotIsle/releases/tag/v5.0.3-rc2">rc</a><a href='/Heiamer/DotIsle/releases/tag/v5.0.3-rc3' class='Link--primary'>rc3</a><a href='/Heiamer/DotIsle/releases/tag/v5.0.2' class='Link--primary'>stable</a><a href='/Heiamer/DotIsle/releases/tag/v99.0.0'>body link</a><a class='Link--primary' href='https://evil.test/Heiamer/DotIsle/releases/tag/v99.0.0'>foreign</a>"#;
+ let html=r#"<a class="Link--primary Link" href="/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.0.3-rc2">rc</a><a href='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.0.3-rc3' class='Link--primary'>rc3</a><a href='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.0.2' class='Link--primary'>stable</a><a href='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v99.0.0'>body link</a><a class='Link--primary' href='https://evil.test/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v99.0.0'>foreign</a>"#;
  assert_eq!(page_channel_release(html,"beta","5.0.2").unwrap()["tag_name"],"v5.0.3-rc3");
  assert_eq!(page_channel_release(html,"stable","5.0.2").unwrap()["tag_name"],"v5.0.2");
- assert!(page_channel_release("<a class='Link--primary' href='/Heiamer/DotIsle/releases/tag/v5.0.3-rc3/evil'>bad</a>","beta","5.0.2").is_err());
+ assert!(page_channel_release("<a class='Link--primary' href='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.0.3-rc3/evil'>bad</a>","beta","5.0.2").is_err());
 }
 #[test]fn release_selection_is_numeric_and_draft_safe(){
  let list=json!([{"tag_name":"v5.0.1-beta.9","prerelease":true},{"tag_name":"v99.0.0","draft":true},{"tag_name":"v5.0.1-beta.10","prerelease":true},{"tag_name":"v5.0.0"}]);
@@ -453,7 +453,7 @@ pub fn launch_candidate(release:&Value,base:&std::path::Path,data:&std::path::Pa
 
 #[test]
 fn release_page_respects_preview_badge_on_numeric_tags() {
- let html=r#"<div><a class='Link--primary' href='/Heiamer/DotIsle/releases/tag/v5.1.0'>preview</a><span class='Label Label--warning'>Pre-release</span></div><div><a class='Link--primary' href='/Heiamer/DotIsle/releases/tag/v5.0.2'>stable</a></div>"#;
+ let html=r#"<div><a class='Link--primary' href='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.1.0'>preview</a><span class='Label Label--warning'>Pre-release</span></div><div><a class='Link--primary' href='/Kanami-y/N.E.K.O-ControlCenter/releases/tag/v5.0.2'>stable</a></div>"#;
  assert_eq!(page_channel_release(html,"stable","5.0.0").unwrap()["tag_name"],"v5.0.2");
  assert_eq!(page_channel_release(html,"beta","5.0.0").unwrap()["tag_name"],"v5.1.0");
 }

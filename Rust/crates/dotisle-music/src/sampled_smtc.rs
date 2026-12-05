@@ -1,6 +1,6 @@
 //! Generic SMTC timeline adapted from H0308/taskbar-lyrics-displayer
 //! src/media/smtc/sampled_timeline.h at 3fae9287dfb0 (Apache-2.0).
-//! DotIsle uses a monotonic presentation clock and honors SMTC playback rate.
+//! N.E.K.O uses a monotonic presentation clock and honors SMTC playback rate.
 
 #[derive(Default)]
 pub(crate) struct SampledTimeline {

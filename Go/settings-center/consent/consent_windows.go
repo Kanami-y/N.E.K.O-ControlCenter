@@ -106,17 +106,29 @@ func Ensure(data string) bool {
 		return false
 	}
 	sum := sha256.Sum256([]byte(strings.ToLower(strings.ReplaceAll(absolute, "/", "\\"))))
-	name, _ := windows.UTF16PtrFromString("Local.DotIsle.Consent." + hex.EncodeToString(sum[:]))
-	lock, err := windows.CreateMutex(nil, false, name)
-	if err != nil {
-		return false
+	key := hex.EncodeToString(sum[:])
+	var locks []windows.Handle
+	defer func() {
+		for _, lock := range locks {
+			_ = windows.ReleaseMutex(lock)
+			windows.CloseHandle(lock)
+		}
+	}()
+	for _, name := range []string{
+		`Local\NekoControlCenter.Consent.` + key,
+		"Local.DotIsle.Consent." + key,
+	} {
+		p, _ := windows.UTF16PtrFromString(name)
+		lock, err := windows.CreateMutex(nil, false, p)
+		if err != nil {
+			return false
+		}
+		locks = append(locks, lock)
+		wait, err := windows.WaitForSingleObject(lock, windows.INFINITE)
+		if err != nil || (wait != windows.WAIT_OBJECT_0 && wait != windows.WAIT_ABANDONED) {
+			return false
+		}
 	}
-	defer windows.CloseHandle(lock)
-	wait, err := windows.WaitForSingleObject(lock, windows.INFINITE)
-	if err != nil || (wait != windows.WAIT_OBJECT_0 && wait != windows.WAIT_ABANDONED) {
-		return false
-	}
-	defer windows.ReleaseMutex(lock)
 	if accepted(data) {
 		return true
 	}
@@ -124,7 +136,7 @@ func Ensure(data string) bool {
 		return false
 	}
 	if err := save(data); err != nil {
-		message("无法保存本机同意记录，软件不会启动。请检查数据目录是否可写后重试。", "点屿 · 无法保存确认", 0x10010)
+		message("无法保存本机同意记录，软件不会启动。请检查数据目录是否可写后重试。", "N.E.K.O 控制中心 · 无法保存确认", 0x10010)
 		return false
 	}
 	return true

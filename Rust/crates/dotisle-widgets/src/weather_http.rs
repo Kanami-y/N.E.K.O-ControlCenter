@@ -94,7 +94,7 @@ pub fn get_json(url: &str) -> Result<serde_json::Value, String> {
     let api = Api::get()?;
     unsafe {
         let session = Owned::new(
-            (api.open)(wide("DotIsle/5.0.5 (https://github.com/Heiamer/DotIsle)").as_ptr(), 0, null(), null(), 0),
+            (api.open)(wide(lyric_core::brand::USER_AGENT).as_ptr(), 0, null(), null(), 0),
             api,
         )?;
         let timeout = 4000u32;

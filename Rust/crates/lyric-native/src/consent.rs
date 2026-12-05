@@ -19,14 +19,14 @@ unsafe extern "C" fn pending(request:*const std::ffi::c_char)->*mut std::ffi::c_
  let text=std::ffi::CString::new(value.to_string()).unwrap();let bytes=text.as_bytes_with_nul();let out=windows::Win32::System::Com::CoTaskMemAlloc(bytes.len());if out.is_null(){return std::ptr::null_mut()}std::ptr::copy_nonoverlapping(bytes.as_ptr(),out.cast(),bytes.len());out.cast()
 }
 pub fn ensure(data:&Path)->Result<bool,Box<dyn std::error::Error>>{unsafe{
- let absolute=std::path::absolute(data)?;let name=format!("Local.DotIsle.Consent.{:x}",Sha256::digest(absolute.to_string_lossy().replace('/',"\\").to_lowercase().as_bytes()));let name=name.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+  let absolute=std::path::absolute(data)?;let name=format!("Local.NekoControlCenter.Consent.{:x}",Sha256::digest(absolute.to_string_lossy().replace('/',"\\").to_lowercase().as_bytes()));let name=name.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
  let mutex=CreateMutexW(None,false,PCWSTR(name.as_ptr()))?;
  struct Guard(windows::Win32::Foundation::HANDLE);impl Drop for Guard{fn drop(&mut self){unsafe{let _=ReleaseMutex(self.0);let _=CloseHandle(self.0);}}}let _guard=Guard(mutex);
  let wait=WaitForSingleObject(mutex,INFINITE);if wait.0!=0&&wait.0!=0x80{return Err("无法锁定本机协议记录".into())}
  if accepted(data){return Ok(true)}
- let pipe=std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_else(|_|"LyricIsland.Native.Settings.v1".into());let bootstrap=lyric_backend::ipc::Server::new(&pipe,pending);
+  let pipe=std::env::var("LYRICISLAND_TEST_PIPE").unwrap_or_else(|_|lyric_core::brand::SETTINGS_PIPE.into());let bootstrap=lyric_backend::ipc::Server::new_compat(&pipe,pending);
  struct Bootstrap(lyric_backend::ipc::Server);impl Drop for Bootstrap{fn drop(&mut self){self.0.close();}}let _bootstrap=Bootstrap(bootstrap);
- let title="点屿 · 使用声明与免责条款".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+ let title="N.E.K.O 控制中心 · 使用声明与免责条款".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
  if !dialog::show(TEXT){return Ok(false)}
  let result=(||->Result<(),Box<dyn std::error::Error>>{
   std::fs::create_dir_all(data)?;let path=data.join("consent.json");let tmp=data.join(format!(".consent-{}.tmp",std::process::id()));let value=serde_json::json!({"appVersion":crate::DISPLAY_VERSION,"revision":REVISION,"sha256":digest(),"accepted":true,"acceptedAtUnix":SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs()});

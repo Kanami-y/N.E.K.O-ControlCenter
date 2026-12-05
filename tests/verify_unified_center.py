@@ -97,7 +97,7 @@ def real_center_window(pid):
             cls=ctypes.create_unicode_buffer(256)
             user.GetWindowTextW(hwnd,title,len(title))
             user.GetClassNameW(hwnd,cls,len(cls))
-            if title.value.startswith('点屿 · 控制中心') and cls.value and cls.value!='#32770':
+            if title.value.startswith('N.E.K.O 控制中心') and cls.value and cls.value!='#32770':
                 matches.append(hwnd)
         return True
     user.EnumWindows(collect,0)

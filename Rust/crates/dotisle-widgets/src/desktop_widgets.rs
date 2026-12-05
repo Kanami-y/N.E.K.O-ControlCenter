@@ -860,9 +860,9 @@ pub fn host_key(data: &std::path::Path) -> String {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     data.to_string_lossy().to_lowercase().hash(&mut h);
     std::env::var("LYRICISLAND_TEST_PIPE")
-        .unwrap_or_else(|_| "LyricIsland.Native.Settings.v1".into())
+        .unwrap_or_else(|_| lyric_core::brand::SETTINGS_PIPE.into())
         .hash(&mut h);
-    format!("Local\\DotIsle.DesktopHost.{:016x}", h.finish())
+    format!("Local\\NekoControlCenter.DesktopHost.{:016x}", h.finish())
 }
 
 #[cfg(test)]

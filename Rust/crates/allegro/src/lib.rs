@@ -1,4 +1,4 @@
-//! Allegro — 点屿下一代桌搭与效率小组件引擎。
+//! Allegro — N.E.K.O 控制中心下一代桌搭与效率小组件引擎。
 //! 集成五套材质/皮肤体系、壁纸局部亚克力磨砂、跨组件磁吸辅助线、智能叠放 (Smart Stack)、
 //! `.dotlayout` 预设分享、热键浮层仪表盘、全屏游戏休眠、GPU/网速监控以及单显示器全屏合批透明画布引擎。
 pub mod canvas;
@@ -211,7 +211,7 @@ mod tests {
         p.material = "acrylic".into();
         p.opacity = 0.85;
         let src_screen = snap::Rect2D::new(0., 0., 1920., 1080.);
-        let pack = layout_pack::from_placements("办公桌搭", "DotIsle", src_screen, &[p], &[]);
+        let pack = layout_pack::from_placements("办公桌搭", "N.E.K.O", src_screen, &[p], &[]);
         let token = layout_pack::export_dotlayout(&pack).unwrap();
         assert!(token.starts_with("DOTLAYOUT1:"));
 

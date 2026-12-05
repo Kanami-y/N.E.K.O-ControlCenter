@@ -58,6 +58,8 @@ func bundledNotes(dir, version string) []string {
 					break
 				}
 				heading = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(heading), "点屿 DotIsle "))
+				heading = strings.TrimSpace(strings.TrimPrefix(heading, "N.E.K.O 控制中心 "))
+				heading = strings.TrimSpace(strings.TrimPrefix(heading, AppDisplayName+" "))
 				first, _, _ := strings.Cut(heading, " ")
 				matched = normalVersion(first) == version
 				continue

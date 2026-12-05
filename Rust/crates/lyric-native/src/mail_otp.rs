@@ -2,8 +2,6 @@ use base64::Engine;
 use serde::Deserialize;
 use std::borrow::Cow;
 
-const CONTEXT: &[u8] = b"DotIsle.MailOtp.v1";
-
 #[derive(Deserialize)]
 struct Mail<'a> {
     #[serde(borrow)]
@@ -19,7 +17,7 @@ pub fn decode_code(encoded: &str) -> Option<String> {
     let ciphertext = base64::engine::general_purpose::STANDARD
         .decode(encoded)
         .ok()?;
-    crate::dpapi::unprotect(&ciphertext, Some(CONTEXT), |raw| {
+    let parse = |raw: &[u8]| {
         if raw.len() > 12 * 1024 {
             return None;
         }
@@ -28,7 +26,15 @@ pub fn decode_code(encoded: &str) -> Option<String> {
             return None;
         }
         crate::verification_code::extract_from_notice("邮箱", &mail.subject, &mail.body)
-    })
+    };
+    crate::dpapi::unprotect(&ciphertext, Some(lyric_core::brand::MAIL_OTP_CONTEXT), parse)
+        .or_else(|| {
+            crate::dpapi::unprotect(
+                &ciphertext,
+                Some(lyric_core::brand::LEGACY_MAIL_OTP_CONTEXT),
+                parse,
+            )
+        })
 }
 
 #[cfg(test)]

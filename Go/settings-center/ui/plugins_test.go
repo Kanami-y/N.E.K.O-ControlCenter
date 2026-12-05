@@ -20,7 +20,7 @@ func TestPluginSurfaceCaptures(t *testing.T) {
 	a := newTestApp(t)
 	a.State["pendingPage"] = ""
 	a.State["plugins"] = []any{map[string]any{"id": "example.hello", "name": "你好，积木", "version": "1.0.0", "description": "一个插件，连接灵动岛、概览和桌面。", "enabled": true, "views": map[string]any{
-		"island":   []any{map[string]any{"kind": "text", "text": "你好，点屿"}},
+		"island":   []any{map[string]any{"kind": "text", "text": "你好，N.E.K.O"}},
 		"overview": []any{map[string]any{"kind": "metric", "text": "42", "label": "已运行秒数"}, map[string]any{"kind": "progress", "label": "今日进度", "value": float64(.42)}},
 		"desktop":  []any{map[string]any{"kind": "text", "text": "桌面上的一块积木"}},
 	}}}

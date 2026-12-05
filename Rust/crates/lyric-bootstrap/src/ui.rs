@@ -149,7 +149,7 @@ fn register_wizard_class() {
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| unsafe {
         let background = CreateSolidBrush(rgb(247, 249, 253));
-        let class_name = wide("DotIsleSetupWizard");
+        let class_name = wide("NekoControlCenterSetupWizard");
         let instance = windows::Win32::Foundation::HINSTANCE(GetModuleHandleW(None).unwrap().0);
         let class = WNDCLASSW {
             style: Default::default(),
@@ -171,7 +171,7 @@ unsafe fn layout_install(hwnd: HWND) {
     let state = state(hwnd);
     let dpi = state.dpi;
     let title = create_control(hwnd, "STATIC", "让重要的事，一眼可见。", WS_CHILD | WS_VISIBLE, Default::default(), 30, 30, 550, 45, 0, state.title, dpi);
-    let subtitle = format!("安装点屿  {}\r\n选择安装位置；你的设置和待办会保留。", payload::VERSION);
+    let subtitle = format!("安装N.E.K.O 控制中心  {}\r\n选择安装位置；你的设置和待办会保留。", payload::VERSION);
     create_control(hwnd, "STATIC", &subtitle, WS_CHILD | WS_VISIBLE, Default::default(), 32, 88, 550, 54, 0, state.body, dpi);
     let folder = installer::default_install_folder();
     let edit = create_control(hwnd, "EDIT", &folder.to_string_lossy(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | WINDOW_STYLE(ES_AUTOHSCROLL as u32), WS_EX_CLIENTEDGE, 32, 167, 450, 30, 0, state.body, dpi);
@@ -190,8 +190,8 @@ unsafe fn layout_install(hwnd: HWND) {
 unsafe fn layout_uninstall(hwnd: HWND) {
     let state = state(hwnd);
     let dpi = state.dpi;
-    create_control(hwnd, "STATIC", "准备卸载点屿", WS_CHILD | WS_VISIBLE, Default::default(), 28, 25, 510, 36, 0, state.title, dpi);
-    let info = format!("将关闭点屿并移除程序、快捷方式及 Windows 应用登记。\r\n程序位置：{}", state.target.display());
+    create_control(hwnd, "STATIC", "准备卸载N.E.K.O 控制中心", WS_CHILD | WS_VISIBLE, Default::default(), 28, 25, 510, 36, 0, state.title, dpi);
+    let info = format!("将关闭N.E.K.O 控制中心并移除程序、快捷方式及 Windows 应用登记。\r\n程序位置：{}", state.target.display());
     create_control(hwnd, "STATIC", &info, WS_CHILD | WS_VISIBLE, Default::default(), 30, 78, 510, 60, 0, state.body, dpi);
     let keep = create_control(hwnd, "BUTTON", "保留设置、待办、流程与历史记录", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32), Default::default(), 30, 150, 510, 32, ID_KEEP, state.body, dpi);
     SendMessageW(keep, BM_SETCHECK, Some(WPARAM(BST_CHECKED.0 as usize)), None);
@@ -214,7 +214,7 @@ unsafe fn refresh_uninstall_detail(hwnd: HWND) {
 
 fn browse_folder(owner: HWND) -> Option<PathBuf> {
     unsafe {
-        let title = wide("选择点屿安装文件夹（需为空或已有点屿安装目录）");
+        let title = wide("选择N.E.K.O 控制中心安装文件夹（需为空或已有N.E.K.O 控制中心安装目录）");
         let mut display = [0u16; 260];
         let info = BROWSEINFOW {
             hwndOwner: owner,
@@ -387,8 +387,8 @@ fn run_wizard(uninstall: bool, target: &Path, data: &Path, migration: Option<Pat
             error: Arc::new(Mutex::new(None)),
         });
         let pointer = &mut *state as *mut WizardState;
-        let class_name = win::wide("DotIsleSetupWizard");
-        let title = if uninstall { "卸载点屿 · DotIsle".to_owned() } else { format!("安装点屿 · DotIsle {}", payload::VERSION) };
+        let class_name = win::wide("NekoControlCenterSetupWizard");
+        let title = if uninstall { "卸载N.E.K.O 控制中心".to_owned() } else { format!("安装N.E.K.O 控制中心 {}", payload::VERSION) };
         let title = win::wide(&title);
         let instance = windows::Win32::Foundation::HINSTANCE(GetModuleHandleW(None)?.0);
         let hwnd = CreateWindowExW(
@@ -448,7 +448,7 @@ static OVERLAY_STATE: Mutex<Option<Arc<Mutex<OverlayState>>>> = Mutex::new(None)
 fn register_overlay_class() {
     static REGISTER: Once = Once::new();
     REGISTER.call_once(|| unsafe {
-        let class_name = wide("DotIsleUpdateOverlay");
+        let class_name = wide("NekoControlCenterUpdateOverlay");
         let instance = windows::Win32::Foundation::HINSTANCE(GetModuleHandleW(None).unwrap().0);
         let class = WNDCLASSW {
             style: Default::default(),
@@ -561,8 +561,8 @@ impl Overlay {
             let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut _ as *mut core::ffi::c_void), Default::default());
             let x = area.left + ((area.right - area.left) - width) / 2;
             let y = area.top + scale(28, dpi);
-            let class_name = win::wide("DotIsleUpdateOverlay");
-            let title = win::wide("点屿更新");
+            let class_name = win::wide("NekoControlCenterUpdateOverlay");
+            let title = win::wide("N.E.K.O 控制中心更新");
             let instance = match GetModuleHandleW(None) { Ok(module) => windows::Win32::Foundation::HINSTANCE(module.0), Err(error) => { let _ = sender.send(Err(error.message().to_string())); return; } };
             let hwnd = match CreateWindowExW(
                 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,

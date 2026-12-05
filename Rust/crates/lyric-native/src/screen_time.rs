@@ -63,7 +63,7 @@ impl Tracker {
         let week=(0..7).map(|i|get(today-6+i).map(|d|d.active_ms)).collect::<Vec<_>>();
         json!({"todayMs":get(today).map_or(0,|d|d.active_ms),"yesterdayMs":get(today-1).map(|d|d.active_ms),
             "todayObservedMs":get(today).map_or(0,|d|d.observed_ms),"week":week,
-            "recording":true,"definition":"点屿运行期间，解锁且最近 5 分钟有操作的时间；不含锁屏与休眠"})
+            "recording":true,"definition":"N.E.K.O 控制中心运行期间，解锁且最近 5 分钟有操作的时间；不含锁屏与休眠"})
     }
 }
 impl Drop for Tracker{fn drop(&mut self){self.flush();}}

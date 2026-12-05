@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const COMPLETE_FILES: &[&str] = &[
-    "LyricIsland.exe",
-    "LyricIsland.Center.exe",
+    lyric_core::brand::EXE,
+    lyric_core::brand::CENTER_EXE,
     "dotisle_desktop.dll",
     "e_sqlite3.dll",
     "Assets/Fonts/GoogleSansFlex-Regular.ttf",
@@ -22,9 +22,9 @@ const COMPLETE_FILES: &[&str] = &[
 
 const PREVIOUS_VERSIONS: &[&str] = &["1.2.1", "1.2", "1.1", "1.0"];
 
-fn folder() -> String { format!("LyricIsland-{}", payload::VERSION) }
+fn folder() -> String { lyric_core::brand::package_stem(&payload::VERSION) }
 
-fn runtime_root() -> PathBuf { paths::local_app_data().join("LyricIsland/Runtime").join(payload::VERSION) }
+fn runtime_root() -> PathBuf { paths::local_app_data().join("NekoControlCenter/Runtime").join(payload::VERSION) }
 
 fn complete(root: &Path) -> bool {
     let folder = folder();
@@ -33,7 +33,7 @@ fn complete(root: &Path) -> bool {
 
 fn extract(root: &Path, bytes: &[u8]) -> Result<()> {
     let folder = folder();
-    let scratch = paths::temp_unique("DotIsle.Launcher");
+    let scratch = paths::temp_unique("NekoControlCenter.Launcher");
     std::fs::create_dir_all(&scratch)?;
     let zip = scratch.join("payload.zip");
     std::fs::write(&zip, bytes)?;
@@ -46,8 +46,11 @@ fn extract(root: &Path, bytes: &[u8]) -> Result<()> {
 fn migrate_previous_data(root: &Path) -> Result<()> {
     let destination = root.join(folder()).join("Data");
     if destination.join("settings.json").is_file() { return Ok(()); }
-    let runtime = paths::local_app_data().join("LyricIsland/Runtime");
-    let previous = PREVIOUS_VERSIONS.iter().map(|version| runtime.join(version).join(format!("LyricIsland-{version}")).join("Data"))
+    let runtime = paths::local_app_data().join("NekoControlCenter/Runtime");
+    let previous = PREVIOUS_VERSIONS.iter().flat_map(|version| {
+        [runtime.join(version).join(lyric_core::brand::package_stem(version)).join("Data"),
+         paths::local_app_data().join("LyricIsland/Runtime").join(version).join(format!("LyricIsland-{version}")).join("Data")]
+    })
         .find(|candidate| candidate.join("settings.json").is_file());
     let Some(previous) = previous else { return Ok(()); };
     std::fs::create_dir_all(&destination)?;
@@ -83,10 +86,10 @@ fn launcher_identity() -> Result<String> {
 fn launch(args: &[String]) -> Result<i32> {
     let verify = args.len() == 2 && args[0] == "--verify-package";
     let root = if verify { paths::full_path(&args[1])? } else { runtime_root() };
-    let _gate = win::NamedMutex::acquire_timeout(&format!("Local.LyricIsland.Bundle.{}", payload::VERSION), Duration::from_secs(60))?
+    let _gate = win::NamedMutex::acquire_timeout(&format!("Local.NekoControlCenter.Bundle.{}", payload::VERSION), Duration::from_secs(60))?
         .ok_or_else(|| Error("另一份程序正在准备组件，请稍后重试。".into()))?;
     let folder = folder();
-    let executable = root.join(&folder).join("LyricIsland.exe");
+    let executable = root.join(&folder).join(lyric_core::brand::EXE);
     let marker = root.join("ready.hash");
     let identity = launcher_identity()?;
     let fresh = marker.is_file() && std::fs::read_to_string(&marker).map(|text| text.trim().to_owned()).ok().as_deref() == Some(identity.as_str());
@@ -107,7 +110,7 @@ fn launch(args: &[String]) -> Result<i32> {
     let launcher = std::env::current_exe()?;
     let _ = std::fs::write(root.join(&folder).join("launcher.txt"), launcher.to_string_lossy().as_bytes());
     let mut command = runtime_command(&executable,args);
-    command.spawn().map_err(|error| Error(format!("无法启动点屿：{error}")))?;
+    command.spawn().map_err(|error| Error(format!("无法启动 N.E.K.O 控制中心：{error}")))?;
     Ok(0)
 }
 
@@ -128,7 +131,7 @@ pub fn run(args: Vec<String>) -> i32 {
     match launch(&args) {
         Ok(code) => code,
         Err(error) => {
-            win::message_box(&format!("无法启动点屿：{error}"), "DotIsle", true);
+            win::message_box(&format!("无法启动 N.E.K.O 控制中心：{error}"), "N.E.K.O 控制中心", true);
             1
         }
     }

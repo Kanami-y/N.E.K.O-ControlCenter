@@ -147,7 +147,7 @@ func (a *App) settingsPanelView(c *ui.Context, w, h float32) {
 			backdrop = AlphaCol(0, .38)
 		}
 		back := ui.Box(c).Key("settings-overlay").Absolute().Fill().Modal().Role(ui.RoleDialog).
-			Label("点屿设置面板").Background(backdrop)
+			Label(AppDisplayName + "设置面板").Background(backdrop)
 		if back.OverlayShortcut(0, ui.KeyEscape) {
 			a.closeSettings()
 			c.AnimationFrame()
@@ -254,7 +254,7 @@ func (a *App) settingsSidebar(c *ui.Context, p *Palette, w, h float32, active in
 			badgeInk = 0x16181D
 		}
 		Icon(c, "dialpad", 24, 83, 23, badgeInk).IgnoreInput(true)
-		Label(c, "点屿", 64, 73, 16, s.OnSurface, true, w-80)
+		Label(c, AppShortName, 64, 73, 16, s.OnSurface, true, w-80)
 		Label(c, "设置", 64, 96, 12, s.OnSurfaceVariant, false, w-80)
 	}
 	top := float32(131)

@@ -73,7 +73,7 @@ fn open(url: &str) -> Result<Response> {
     let port = if components.nPort == 0 { if secure { 443 } else { 80 } } else { components.nPort };
 
     unsafe {
-        let agent = wide("DotIsle-Updater");
+        let agent = wide("NekoControlCenter-Updater");
         // Match the update checker: honor the current user's system proxy rather
         // than the separate machine-wide WinHTTP configuration (often direct).
         let session = WinHttpOpen(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);

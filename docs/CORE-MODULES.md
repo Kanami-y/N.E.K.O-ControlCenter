@@ -6,9 +6,9 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| LyricIsland.exe | 小启动器、CORE 启动 ABI/角色检查 |
+| NekoControlCenter.exe | 小启动器、CORE 启动 ABI/角色检查 |
 | dotisle_core.dll | 窗口、消息循环、公共场景渲染、服务编排与配置入口 |
-| LyricIsland.Settings.exe / dotisle_settings.dll | 控制中心与公共设置界面渲染 |
+| NekoControlCenter.Center.exe | 统一控制中心与公共设置界面渲染 |
 | dotisle_focus.dll | 计时状态机、秒表、流程、暂停恢复与模板 |
 | dotisle_todos.dll | 待办、提醒标记、稍后提醒和快捷语句解析 |
 | dotisle_music.dll | 播放器采样、媒体命令、时间线时钟与封面 |
@@ -22,7 +22,7 @@
 | dotisle_widgets.dll | 桌面组件配置、统计、天气、时区和设备指标 |
 | dotisle_themes.dll | 取色、主题角色、对比度和配色过渡 |
 | dotisle_glow.dll | 光效状态、音量强弱响应和绘制指令 |
-| LyricIsland.Updater.exe | 独立校验、安装、备份、回滚和启动确认 |
+| NekoControlCenter.Updater.exe | 独立校验、安装、备份、回滚和启动确认 |
 
 公共模型、几何和基础渲染库属于宿主基础设施。业务状态机不再以静态实现藏在 CORE 中：宿主里的 timers/todos 等文件是实际调用 DLL 的适配器。界面排版仍由 CORE 的公共岛渲染与控制中心 DLL 负责；修改页面排版需要更新对应的界面模块，不能声称换一个业务 DLL 就能改变所有界面。
 
@@ -46,7 +46,7 @@ tools/build-module.ps1 -Module Lyrics -Profile release
 tools/build-module.ps1 -Module Core -Profile release
 ```
 
-Module 支持 Core、ControlCenter、Updater 及上述十三个业务名称。共享构建缓存默认为 Documents/Codex/BuildCache/DotIsle，通过 -CacheRoot 可指定已有缓存；链接支持库使用固定路径，避免每份源码副本重新生成一套依赖缓存。
+Module 支持 Core、ControlCenter、Updater 及上述十三个业务名称。共享构建缓存默认为 Documents/Codex/BuildCache/NekoControlCenter，通过 -CacheRoot 可指定已有缓存；链接支持库使用固定路径，避免每份源码副本重新生成一套依赖缓存。旧 DotIsle 缓存目录仍可作为显式输入，脚本不会自动混用。
 
 fast profile 关闭 LTO、启用增量编译和较低优化；release 用于最终验收。首次建立缓存仍需编译依赖；修改公共接口或编译器也仍会重建受影响部分。不要日常 cargo clean，也不要为了换图片改 workspace 版本。各功能 crate 的版本独立，公共库不随发行号机械升级。
 
@@ -60,7 +60,7 @@ Focus 的 module-probe / module-broken 是 CI 验收专用 feature，分别证�
 python build/package_modules.py --runtime path/to/runtime --output path/to/release --version 3.5.2 --runtime-version 3.5.1
 ```
 
-命令中的版本仅为示例。发行包版本与实际编译的 CORE 版本分别表达。此命令只压缩已有运行时，不调用 Cargo。
+命令中的版本仅为示例。发行包版本与实际编译的 CORE 版本分别表达。此命令默认生成 `NekoControlCenter-<版本>-Modules.json`；只有显式传入 `--legacy-compat` 才同时生成 `LyricIsland-<版本>-Modules.json`。此命令只压缩已有运行时，不调用 Cargo。
 
 更新器校验官方索引摘要，逐文件比较 SHA256，只下载变化的包；检查 ZIP 路径、包摘要、文件摘要及整个待安装模块集合的兼容性。然后沿用独立事务备份、退出安装、启动确认与失败回滚。没有模块索引的旧发行版仍走全量包通道；已存在但摘要错误的索引拒绝安装，不绕过校验。
 

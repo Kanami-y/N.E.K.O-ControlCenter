@@ -1,4 +1,4 @@
-//! DotIsle drawer motion with analytic damping and Hermite continuity on interruption.
+//! N.E.K.O drawer motion with analytic damping and Hermite continuity on interruption.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]

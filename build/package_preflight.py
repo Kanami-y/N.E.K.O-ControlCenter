@@ -9,15 +9,17 @@ import importlib.util
 import json
 import re
 import sys
+from branding import (CENTER_NAMES, MAIN_NAMES, PRODUCT, SETUP_NAMES, UNINSTALL_NAMES,
+                      UPDATER_NAMES, artifact_prefix, find_release_notes, first_file, icon_path)
 
 # Keep in sync with build/package_release.py: binary map (lines 34-37), module DLL list
 # (line 45), bundled docs (line 52) and the notes file it copies before staging (line 56).
 SHIPPED_BINARIES = (
-    'LyricIsland.exe',
-    'lyric-updater.exe',
-    'lyric-uninstall.exe',
-    'lyric-setup.exe',
-    'LyricIsland.Center.exe',
+    (MAIN_NAMES, 'NekoControlCenter.exe'),
+    (UPDATER_NAMES, 'NekoControlCenter.Updater.exe'),
+    (UNINSTALL_NAMES, 'Uninstall.exe'),
+    (SETUP_NAMES, 'NekoControlCenter.Setup.exe'),
+    (CENTER_NAMES, 'NekoControlCenter.Center.exe'),
 )
 MODULE_DLLS = (
     'dotisle_core.dll',
@@ -37,18 +39,20 @@ MODULE_DLLS = (
     'dotisle_glow.dll',
 )
 RUNTIME_DOCS = ('README.md', 'GESTURE-TUTORIAL.md', 'NETEASE-SEEKFIX.md', 'CHANGELOG.md',
-                'LICENSE', 'FONT-NOTICE.md', 'THIRD-PARTY-NOTICES.md', 'REWRITE.md', 'docs/UNIFIED-CONTROL-CENTER.md', 'docs/DISCLAIMER.md')
+                'LICENSE', 'FONT-NOTICE.md', 'THIRD-PARTY-NOTICES.md', 'REWRITE.md',
+                'docs/UNIFIED-CONTROL-CENTER.md', 'docs/DISCLAIMER.md',
+                'docs/PLUGIN-DEVELOPMENT.md', 'docs/AI-QUOTA-NATIVE.md', 'docs/NEKO-INTEGRATION.md')
 
 HINT_BINARIES = '在仓库根跑 tools/li-cargo.ps1 build --release --workspace --bins --lib --locked 重新产出 Rust 运行时'
-HINT_CENTER = '先运行 Go/settings-center/build.cmd，再将构建出的 LyricIsland.Center.exe 放入 target/release。'
+HINT_CENTER = '先运行 Go/settings-center/build.cmd，再将构建出的 NekoControlCenter.Center.exe 放入 target/release。'
 HINT_SHADER = '把 Assets/ShaderCache/Hybrid29 整个目录放回仓库，或把 --shader-cache 指向真实存在的着色器缓存目录'
 HINT_ISCC = '安装 Inno Setup 6，或把 ISCC.exe 的绝对路径传给 --iscc（默认 C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe）'
-HINT_ASSETS = '补齐仓库内被复制的静态资源（Assets/、licenses/、docs/brand/、build/e_sqlite3.dll、build/installer.iss、build/ChineseSimplified.isl）'
+HINT_ASSETS = '补齐仓库内被复制的静态资源（Assets/、licenses/、build/e_sqlite3.dll、build/installer.iss、build/ChineseSimplified.isl）'
 HINT_DOCS = '把缺失的根目录文档放回仓库根（package_release.py 逐个 copy2 到运行时目录）'
 HINT_RESOURCES = '确认 build/pe_resources.py 完整，且当前 Python 能导入它（embed_icon / update_resources 必须存在）'
-HINT_NOTES = '在 release-notes/ 下补 DotIsle-<版本>-Notes.md（verify_release_source.py 同样校验它）'
-HINT_NOTES_OUTPUT = '先把 release-notes/DotIsle-<版本>-Notes.md 复制到 --output 目录：package_release.py 第 56 行在打包前就要读到它（CI 打包步骤已自动复制）'
-HINT_FRESH = '删掉已存在的 --output/DotIsle-<版本> 目录，或换一个新的 --version'
+HINT_NOTES = '在 release-notes/ 下补 N.E.K.O-<版本>-Notes.md（verify_release_source.py 同样校验它）'
+HINT_NOTES_OUTPUT = '先把 release-notes/N.E.K.O-<版本>-Notes.md 复制到 --output/NekoControlCenter-<版本>-Notes.md：package_release.py 在打包前就要读到它（CI 打包步骤已自动复制）'
+HINT_FRESH = '删掉已存在的 --output/NekoControlCenter-<版本> 目录，或换一个新的 --version'
 HINT_OUTPUT = '换一个可写的 --output 目录（当前目录无法写入）'
 HINT_VERSION = '让 --version 与 Rust/Cargo.toml 里 workspace.package.version 一致（CI 里由 Resolve release version 步骤统一提供）'
 
@@ -90,6 +94,13 @@ def main():
         else:
             add(label, True, '%d 字节' % path.stat().st_size, hint)
 
+    def binary_item(label, candidates, hint):
+        found = first_file(binary_dir, candidates)
+        if found is None:
+            add(label, False, '不存在: %s' % ', '.join(str(binary_dir / name) for name in candidates), hint)
+        else:
+            file_item(label + ' -> ' + found.name, found, hint)
+
     def dir_item(label, path, hint):
         if not path.is_dir():
             add(label, False, '目录不存在: %s' % path, hint)
@@ -98,7 +109,7 @@ def main():
         add(label, True, '%d 个文件' % len(files), hint)
         return True
 
-    echo('DotIsle 打包前置校验（对齐 build/package_release.py 的输入）')
+    echo('N.E.K.O 打包前置校验（对齐 build/package_release.py 的输入）')
     echo('  版本:        %s' % args.version)
     echo('  仓库根:      %s' % root)
     echo('  二进制目录:  %s' % binary_dir)
@@ -123,8 +134,8 @@ def main():
         add('--binary-dir 存在', True, str(binary_dir), '')
     else:
         add('--binary-dir 存在', False, '目录不存在: %s' % binary_dir, HINT_BINARIES)
-    for name in SHIPPED_BINARIES:
-        file_item('--binary-dir/%s' % name, binary_dir / name, HINT_CENTER if name == 'LyricIsland.Center.exe' else HINT_BINARIES)
+    for candidates, label in SHIPPED_BINARIES:
+        binary_item('--binary-dir/' + label, candidates, HINT_CENTER if label == 'NekoControlCenter.Center.exe' else HINT_BINARIES)
     for name in MODULE_DLLS:
         file_item('--binary-dir/%s' % name, binary_dir / name, HINT_BINARIES)
 
@@ -136,8 +147,7 @@ def main():
 
     dir_item('仓库 Assets/', root / 'Assets', HINT_ASSETS)
     dir_item('仓库 licenses/', root / 'licenses', HINT_ASSETS)
-    file_item('仓库 Assets/LyricIsland-v3.ico（embed_icon 输入）', root / 'Assets/LyricIsland-v3.ico', HINT_ASSETS)
-    dir_item('仓库 docs/brand/', root / 'docs/brand', HINT_ASSETS)
+    file_item('仓库 Assets/NekoControlCenter.ico（embed_icon 输入）', icon_path(root), HINT_ASSETS)
     file_item('仓库 build/e_sqlite3.dll', root / 'build/e_sqlite3.dll', HINT_ASSETS)
     file_item('仓库 build/installer.iss', root / 'build/installer.iss', HINT_ASSETS)
     file_item('仓库 build/ChineseSimplified.isl（installer.iss 引用）', root / 'build/ChineseSimplified.isl', HINT_ASSETS)
@@ -165,8 +175,11 @@ def main():
     else:
         add('--iscc 可执行文件存在', False, '不存在: %s' % args.iscc, HINT_ISCC)
 
-    notes_repo = root / 'release-notes' / ('DotIsle-%s-Notes.md' % args.version)
-    file_item('release-notes/DotIsle-<版本>-Notes.md', notes_repo, HINT_NOTES)
+    notes_repo = find_release_notes(root, args.version)
+    if notes_repo is None:
+        add('release-notes/N.E.K.O-<版本>-Notes.md', False, '未找到新版本说明', HINT_NOTES)
+    else:
+        file_item('release-notes/' + notes_repo.name, notes_repo, HINT_NOTES)
     try:
         output.mkdir(parents=True, exist_ok=True)
         probe = output / '.preflight-write-probe'
@@ -175,10 +188,10 @@ def main():
         add('--output 目录可写', True, str(output), '')
     except Exception as error:
         add('--output 目录可写', False, '%s: %s' % (type(error).__name__, error), HINT_OUTPUT)
-    notes_output = output / ('DotIsle-%s-Notes.md' % args.version)
-    file_item('--output/DotIsle-<版本>-Notes.md（打包前必须存在）', notes_output, HINT_NOTES_OUTPUT)
-    stale = output / ('DotIsle-%s' % args.version)
-    add('--output/DotIsle-<版本> 尚未存在', not stale.exists(),
+    notes_output = output / (artifact_prefix(args.version) + '-Notes.md')
+    file_item('--output/NekoControlCenter-<版本>-Notes.md（打包前必须存在）', notes_output, HINT_NOTES_OUTPUT)
+    stale = output / artifact_prefix(args.version)
+    add('--output/NekoControlCenter-<版本> 尚未存在', not stale.exists(),
         '已存在，package_release.py 会拒绝复用' if stale.exists() else '空闲', HINT_FRESH)
 
     for row in rows:

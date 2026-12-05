@@ -10,7 +10,7 @@ use windows::{core::PWSTR,Win32::{Foundation::{CloseHandle,HANDLE},System::{Pipe
 
 const MAX_LINE:usize=65_536;
 const PIPE:&str=r"\\.\pipe\y.qq.com\QQMusicTransportServer";
-const LOGIN:&[u8]=b"{\"cmd\":\"login\",\"params\":{\"appName\":\"DotIsle\",\"appKey\":\"DotIsle\"}}\n";
+const LOGIN:&[u8]=b"{\"cmd\":\"login\",\"params\":{\"appName\":\"NekoControlCenter\",\"appKey\":\"NekoControlCenter\"}}\n";
 
 #[derive(Clone,Copy,Default,PartialEq,Eq)]
 enum Status{#[default] Unknown,Stopped,Playing,Paused}

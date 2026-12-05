@@ -1,7 +1,7 @@
 use crate::error::{Error, Result};
 use crate::paths::{self, safe_child};
 use crate::payload;
-use crate::registry::{self, Key, RUN_KEY, RUN_VALUE, UNINSTALL_KEY};
+use crate::registry::{self, Key, RUN_KEY, RUN_VALUE, LEGACY_RUN_VALUE, UNINSTALL_KEY, LEGACY_UNINSTALL_KEY};
 use crate::updater;
 use crate::win;
 use serde_json::{json, Value};
@@ -11,8 +11,9 @@ use windows::core::{GUID, Interface, PCWSTR};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::Shell::IShellLinkW;
 
-const DEFAULT_PIPE: &str = "LyricIsland.Native.Settings.v1";
-const DATA_OWNER: &str = ".dotisle-data.json";
+const DEFAULT_PIPE: &str = lyric_core::brand::SETTINGS_PIPE;
+pub const DATA_OWNER: &str = ".neko-control-center-data.json";
+pub const LEGACY_DATA_OWNER: &str = ".dotisle-data.json";
 
 pub struct Running {
     pub exe: PathBuf,
@@ -24,11 +25,12 @@ pub fn pipe_name() -> String {
 }
 
 pub fn default_install_folder() -> PathBuf {
-    Key::open(&(UNINSTALL_KEY.to_owned()+"_is1")).ok().flatten().or_else(||Key::open(UNINSTALL_KEY).ok().flatten())
-        .and_then(|key| key.string("InstallLocation"))
+    let keys = [UNINSTALL_KEY.to_owned()+"_is1", UNINSTALL_KEY.to_owned(), LEGACY_UNINSTALL_KEY.to_owned()+"_is1", LEGACY_UNINSTALL_KEY.to_owned()];
+    keys.iter().filter_map(|key| Key::open(key).ok().flatten())
+        .find_map(|key| key.string("InstallLocation"))
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| paths::local_app_data().join("Programs/DotIsle"))
+        .unwrap_or_else(|| paths::local_app_data().join("Programs/NekoControlCenter"))
 }
 
 pub fn stop_running(only_target: Option<&Path>) -> Option<Running> {
@@ -73,7 +75,7 @@ pub fn reject_links(root: &Path) -> Result<()> {
 
 pub fn mark_data_owner(data: &Path, target: &Path) -> Result<()> {
     std::fs::create_dir_all(data)?;
-    paths::write_json(&data.join(DATA_OWNER), &json!({"product": "DotIsle", "installation": target.to_string_lossy()}))
+    paths::write_json(&data.join(DATA_OWNER), &json!({"product": lyric_core::brand::PRODUCT_ID, "installation": target.to_string_lossy()}))
 }
 
 pub fn delete_owned_data(data: &Path, target: &Path) -> Result<()> {
@@ -86,14 +88,16 @@ pub fn delete_owned_data(data: &Path, target: &Path) -> Result<()> {
     }
     if data.to_string_lossy().trim_end_matches('\\').len() <= 3 { return Err(Error("不能删除磁盘根目录".into())); }
     let mut owned = paths::same_path(&data, paths::owned_data_default()) || paths::same_path(&data, target.join("Data"));
-    let owner = data.join(DATA_OWNER);
-    if owner.is_file() {
-        if let Ok(record) = paths::read_json(&owner) {
-            owned |= record["product"].as_str() == Some("DotIsle")
-                && record.get("installation").and_then(Value::as_str).is_some_and(|installation| paths::same_path(installation, target));
+    for name in [DATA_OWNER, LEGACY_DATA_OWNER] {
+        let owner = data.join(name);
+        if owner.is_file() {
+            if let Ok(record) = paths::read_json(&owner) {
+                owned |= lyric_core::brand::is_owned_product(record["product"].as_str().unwrap_or(""))
+                    && record.get("installation").and_then(Value::as_str).is_some_and(|installation| paths::same_path(installation, target));
+            }
         }
     }
-    if !owned { return Err(Error(format!("无法确认此数据目录属于点屿，已保留：{}", data.display()))); }
+    if !owned { return Err(Error(format!("无法确认此数据目录属于 N.E.K.O 控制中心，已保留：{}", data.display()))); }
     reject_links(&data)?;
     std::fs::remove_dir_all(&data)?;
     Ok(())
@@ -101,7 +105,7 @@ pub fn delete_owned_data(data: &Path, target: &Path) -> Result<()> {
 
 pub fn remove_owned_files(target: &Path) -> Result<()> {
     let marker = payload::read_marker(target)?;
-    if payload::marker_product(&marker) != "DotIsle" { return Err(Error("安装标识无效".into())); }
+    if !payload::owned_product(&marker) { return Err(Error("安装标识无效".into())); }
     reject_links(target)?;
     let mut paths_to_remove = Vec::new();
     for relative in payload::marker_files(&marker) {
@@ -167,7 +171,7 @@ pub fn copy_data(source: &Path, target: &Path) -> Result<()> {
 pub fn stop_owned_programs(target: &Path) -> Result<()> {
     let _ = stop_running(Some(target));
     let current = win::current_pid();
-    let names = ["LyricIsland.Center", "LyricIsland.Settings", "lyric-island-settings", "LyricIsland", "LyricIsland.Updater"];
+    let names = ["NekoControlCenter", "NekoControlCenter.Center", "NekoControlCenter.Settings", "neko-control-center-settings", "NekoControlCenter.Updater", "LyricIsland.Center", "LyricIsland.Settings", "lyric-island-settings", "LyricIsland", "LyricIsland.Updater"];
     for entry in win::processes() {
         if entry.pid == current { continue; }
         let matches = names.iter().any(|name| entry.name.eq_ignore_ascii_case(&format!("{name}.exe")) || entry.name.eq_ignore_ascii_case(name));
@@ -176,7 +180,7 @@ pub fn stop_owned_programs(target: &Path) -> Result<()> {
         if !paths::starts_with_path(&image, target) { continue; }
         win::close_main_windows(entry.pid);
         if !win::wait_process(entry.pid, Duration::from_secs(3)) {
-            if !win::terminate_process(entry.pid) { return Err(Error(format!("点屿组件尚未退出：{}", entry.name))); }
+            if !win::terminate_process(entry.pid) { return Err(Error(format!("N.E.K.O 控制中心组件尚未退出：{}", entry.name))); }
         }
     }
     Ok(())
@@ -184,17 +188,28 @@ pub fn stop_owned_programs(target: &Path) -> Result<()> {
 
 fn quote_target(target: &Path) -> String { paths::quote(&target.to_string_lossy()) }
 
-fn startup_command(target:&Path)->String{format!("{} --startup",quote_target(&target.join("LyricIsland.exe")))}
+fn startup_command(target:&Path)->String{format!("{} --startup",quote_target(&target.join(lyric_core::brand::EXE)))}
 
 pub fn repair_startup_in_place(target:&Path)->Result<()> {
     let Some(run)=Key::open(RUN_KEY)? else{return Ok(())};
-    let executable=target.join("LyricIsland.exe");
+    let executable=target.join(lyric_core::brand::EXE);
+    let legacy_executable=target.join(lyric_core::brand::LEGACY_EXE);
     let expected=startup_command(target);
     if expected.encode_utf16().count()>260{return Ok(())}
-    let Some(current)=run.string(RUN_VALUE) else{return Ok(())};
+    let current=run.string(RUN_VALUE).or_else(||run.string(LEGACY_RUN_VALUE));
+    let Some(current)=current else{return Ok(())};
     // Do not enable a missing value, or take over a different portable copy.
-    let legacy=current.trim().trim_matches('"');
-    if paths::same_path(legacy,&executable){Key::create(RUN_KEY)?.set_string(RUN_VALUE,&expected)?;}
+    let command=current.trim().trim_matches('"');
+    if paths::same_path(command,&executable)||paths::same_path(command,&legacy_executable) {
+        let key=Key::create(RUN_KEY)?;
+        if executable.is_file() {
+            key.set_string(RUN_VALUE,&expected)?;
+            let _=key.delete_value(LEGACY_RUN_VALUE);
+        } else if legacy_executable.is_file() {
+            let _=key.delete_value(RUN_VALUE);
+            key.set_string(LEGACY_RUN_VALUE,&format!("{} --startup",quote_target(&legacy_executable)))?;
+        }
+    }
     Ok(())
 }
 
@@ -203,11 +218,11 @@ pub fn write_registration(key: &Key, target: &Path) -> Result<()> {
     let version = payload::marker_version(&marker);
     let target_text = target.to_string_lossy().to_string();
     let uninstall = format!("{} --uninstall --install-dir {}", quote_target(&target.join("Uninstall.exe")), quote_target(target));
-    key.set_string("DisplayName", "点屿 DotIsle")?;
+    key.set_string("DisplayName", lyric_core::brand::DISPLAY_NAME)?;
     key.set_string("DisplayVersion", version)?;
-    key.set_string("Publisher", "DotIsle")?;
+    key.set_string("Publisher", lyric_core::brand::SHORT_NAME)?;
     key.set_string("InstallLocation", &target_text)?;
-    key.set_string("DisplayIcon", &format!("{},0", quote_target(&target.join("LyricIsland.exe"))))?;
+    key.set_string("DisplayIcon", &format!("{},0", quote_target(&target.join(lyric_core::brand::EXE))))?;
     key.set_string("UninstallString", &uninstall)?;
     key.set_string("QuietUninstallString", &format!("{uninstall} --quiet --keep-data"))?;
     key.set_string("InstallDate", &paths::local_stamp(true))?;
@@ -220,7 +235,7 @@ pub fn write_registration(key: &Key, target: &Path) -> Result<()> {
     key.set_u32("EstimatedSize", (bytes.saturating_add(1023) / 1024).min(i32::MAX as u64) as u32)?;
     for name in ["NoModify", "NoRepair"] { key.set_u32(name, 1)?; }
     for name in ["NoRemove", "SystemComponent", "WindowsInstaller"] { key.set_u32(name, 0)?; }
-    if key.string("DisplayName").as_deref() != Some("点屿 DotIsle")
+    if key.string("DisplayName").as_deref() != Some(lyric_core::brand::DISPLAY_NAME)
         || !key.string("InstallLocation").is_some_and(|value| paths::same_path(&value, target))
         || key.string("UninstallString").as_deref() != Some(uninstall.as_str())
         || !target.join("Uninstall.exe").is_file()
@@ -246,17 +261,17 @@ fn create_shortcut(link_path: &Path, target: &Path) -> Result<()> {
 }
 
 fn register_shortcuts(target: &Path) -> Result<()> {
-    let programs = paths::programs_menu().join("DotIsle");
+    let programs = paths::programs_menu().join("NekoControlCenter");
     std::fs::create_dir_all(&programs)?;
-    create_shortcut(&programs.join("点屿.lnk"), &target.join("LyricIsland.exe"))?;
-    create_shortcut(&programs.join("卸载点屿.lnk"), &target.join("Uninstall.exe"))?;
+    create_shortcut(&programs.join("N.E.K.O 控制中心.lnk"), &target.join(lyric_core::brand::EXE))?;
+    create_shortcut(&programs.join("卸载 N.E.K.O 控制中心.lnk"), &target.join("Uninstall.exe"))?;
     Ok(())
 }
 
 pub fn register(target: &Path) -> Result<()> {
     let key = Key::create(UNINSTALL_KEY)?;
     write_registration(&key, target)?;
-    let pointer = paths::local_app_data().join("DotIsle/install.json");
+    let pointer = paths::local_app_data().join("NekoControlCenter/install.json");
     paths::write_json(&pointer, &json!({"target": target.to_string_lossy()}))?;
     let target = target.to_path_buf();
     let shortcut_target = target.clone();
@@ -275,16 +290,21 @@ pub fn register(target: &Path) -> Result<()> {
     };
     if let Some(error) = shortcut_error { let _ = std::fs::write(target.join("shortcut-warning.txt"), error.to_string()); }
     if let Some(run) = Key::open(RUN_KEY)? {
-        if run.string(RUN_VALUE).is_some() {
+        if run.string(RUN_VALUE).is_some() || run.string(LEGACY_RUN_VALUE).is_some() {
             let command=startup_command(&target);
-            if command.encode_utf16().count()<=260{Key::create(RUN_KEY)?.set_string(RUN_VALUE,&command)?;}
+            if command.encode_utf16().count()<=260 {
+                let key = Key::create(RUN_KEY)?;
+                key.set_string(RUN_VALUE,&command)?;
+                let _ = key.delete_value(LEGACY_RUN_VALUE);
+            }
         }
     }
     Ok(())
 }
 
 fn registration_location() -> Option<PathBuf> {
-    Key::open(UNINSTALL_KEY).ok().flatten().and_then(|key| key.string("InstallLocation")).filter(|value| !value.is_empty()).map(PathBuf::from)
+    [UNINSTALL_KEY, LEGACY_UNINSTALL_KEY].iter().filter_map(|name| Key::open(name).ok().flatten())
+        .find_map(|key| key.string("InstallLocation")).filter(|value| !value.is_empty()).map(PathBuf::from)
 }
 
 fn other_install_uses_data(target: &Path, data: &Path) -> bool {
@@ -297,12 +317,12 @@ fn other_install_uses_data(target: &Path, data: &Path) -> bool {
 
 pub fn repair_if_needed(target: &Path) -> Result<()> {
     let marker = payload::read_marker(target)?;
-    if payload::marker_product(&marker) != "DotIsle" { return Err(Error("安装标识无效".into())); }
+    if !payload::owned_product(&marker) { return Err(Error("安装标识无效".into())); }
     if marker["installer"]=="Inno"{return crate::inno::repair(target,&marker)}
     let current = Key::open(UNINSTALL_KEY)?.is_some_and(|key| {
         key.string("InstallLocation").is_some_and(|value| paths::same_path(value, target))
             && key.string("DisplayVersion").as_deref() == Some(payload::marker_version(&marker))
-            && key.string("DisplayName").as_deref() == Some("点屿 DotIsle")
+            && (key.string("DisplayName").as_deref() == Some(lyric_core::brand::DISPLAY_NAME) || key.string("DisplayName").as_deref() == Some("点屿 DotIsle") || key.string("DisplayName").as_deref() == Some("N.E.K.O 控制中心 DotIsle"))
             && key.u32("SystemComponent") == Some(0)
             && key.string("UninstallString").is_some_and(|value| value.contains("--install-dir"))
     });
@@ -311,7 +331,7 @@ pub fn repair_if_needed(target: &Path) -> Result<()> {
 }
 
 pub fn repair_registration(target: &Path) -> Result<()> {
-    if payload::marker_product(&payload::read_marker(target)?) != "DotIsle" { return Err(Error("安装标识无效".into())); }
+    if !payload::owned_product(&payload::read_marker(target)?) { return Err(Error("安装标识无效".into())); }
     register(target)
 }
 
@@ -321,7 +341,7 @@ pub fn uninstall(target: &Path, quiet: bool, remove_data: bool, parent: u32) -> 
     }
     let target = paths::full_path(target)?;
     let marker = payload::read_marker(&target)?;
-    if payload::marker_product(&marker) != "DotIsle" { return Err(Error("安装标识无效".into())); }
+    if !payload::owned_product(&marker) { return Err(Error("安装标识无效".into())); }
     let data = payload::marker_data(&marker).unwrap_or_default();
     let registered_here = registration_location().is_some_and(|location| paths::same_path(location, &target));
     if remove_data && other_install_uses_data(&target, &data) {
@@ -343,28 +363,40 @@ pub fn uninstall(target: &Path, quiet: bool, remove_data: bool, parent: u32) -> 
     stop_owned_programs(&target)?;
     if !keep { delete_owned_data(&data, &target)?; }
     remove_owned_files(&target)?;
-    if registration_location().is_some_and(|location| paths::same_path(location, &target)) { registry::delete_tree(UNINSTALL_KEY)?; }
-    let pointer = paths::local_app_data().join("DotIsle/install.json");
+    if registration_location().is_some_and(|location| paths::same_path(location, &target)) {
+        registry::delete_tree(UNINSTALL_KEY)?;
+        registry::delete_tree(LEGACY_UNINSTALL_KEY)?;
+    }
+    let pointer = paths::local_app_data().join("NekoControlCenter/install.json");
     if pointer.is_file() {
         if let Ok(value) = paths::read_json(&pointer) {
             if value["target"].as_str().is_some_and(|value| paths::same_path(value, &target)) { let _ = paths::remove_file_if_present(&pointer); }
         }
     }
+    let legacy_pointer = paths::local_app_data().join("DotIsle/install.json");
+    if legacy_pointer.is_file() {
+        if let Ok(value) = paths::read_json(&legacy_pointer) {
+            if value["target"].as_str().is_some_and(|value| paths::same_path(value, &target)) { let _ = paths::remove_file_if_present(&legacy_pointer); }
+        }
+    }
     if registered_here {
-        let programs = paths::programs_menu().join("DotIsle");
-        for name in ["点屿.lnk", "卸载点屿.lnk"] { let _ = paths::remove_file_if_present(&programs.join(name)); }
-        if programs.exists() && std::fs::read_dir(&programs)?.next().is_none() { let _ = std::fs::remove_dir(&programs); }
+        for folder in ["NekoControlCenter", "DotIsle"] {
+            let programs = paths::programs_menu().join(folder);
+            for name in ["N.E.K.O 控制中心.lnk", "卸载 N.E.K.O 控制中心.lnk", "点屿.lnk", "卸载点屿.lnk"] { let _ = paths::remove_file_if_present(&programs.join(name)); }
+        }
     }
     if let Some(run) = Key::open(RUN_KEY)? {
-        if run.string(RUN_VALUE).is_some_and(|value| paths::starts_with_path(&value, &target)) { Key::create(RUN_KEY)?.delete_value(RUN_VALUE)?; }
+        let key = Key::create(RUN_KEY)?;
+        if run.string(RUN_VALUE).is_some_and(|value| paths::starts_with_path(&value, &target)) { key.delete_value(RUN_VALUE)?; }
+        if run.string(LEGACY_RUN_VALUE).is_some_and(|value| paths::starts_with_path(&value, &target)) { key.delete_value(LEGACY_RUN_VALUE)?; }
     }
-    if !quiet { win::message_box(if keep { "点屿已卸载，用户数据已保留。" } else { "点屿及用户数据已删除。" }, "点屿", false); }
+    if !quiet { win::message_box(if keep { "N.E.K.O 控制中心已卸载，用户数据已保留。" } else { "N.E.K.O 控制中心及用户数据已删除。" }, lyric_core::brand::DISPLAY_NAME, false); }
     Ok(())
 }
 
 pub fn uninstall_self(target: &Path, quiet: bool, remove_data: bool) -> Result<()> {
     let source = std::env::current_exe()?;
-    let copy = paths::temp_unique("DotIsle.Uninstall").with_extension("exe");
+    let copy = paths::temp_unique("NekoControlCenter.Uninstall").with_extension("exe");
     std::fs::copy(&source, &copy)?;
     let mut command = std::process::Command::new(&copy);
     command.arg("--uninstall-worker").arg("--install-dir").arg(target).arg("--parent").arg(win::current_pid().to_string());
@@ -376,7 +408,7 @@ pub fn uninstall_self(target: &Path, quiet: bool, remove_data: bool) -> Result<(
 
 pub fn install(requested: &str, launch: bool, register_target: bool, migration: Option<&Path>) -> Result<()> {
     let target = paths::normalize_target(requested)?;
-    let scratch = paths::temp_unique("DotIsle.Setup");
+    let scratch = paths::temp_unique("NekoControlCenter.Setup");
     std::fs::create_dir_all(&scratch)?;
     let stage = scratch.join("stage");
     payload::extract_payload(&payload::verified_install_payload()?, &stage)?;
@@ -483,7 +515,7 @@ mod tests {
         let (app, _data) = fixture(&root, "Keep");
         let (key, path) = test_key("reg");
         write_registration(&key, &app).unwrap();
-        assert_eq!(key.string("DisplayName").as_deref(), Some("点屿 DotIsle"));
+        assert_eq!(key.string("DisplayName").as_deref(), Some("N.E.K.O 控制中心"));
         assert_eq!(key.u32("SystemComponent"), Some(0));
         assert_eq!(key.u32("NoRemove"), Some(0));
         assert!(key.string("UninstallString").unwrap().contains(&format!("--install-dir \"{}\"", app.to_string_lossy())));

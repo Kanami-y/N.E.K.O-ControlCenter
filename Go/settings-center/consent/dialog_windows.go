@@ -29,7 +29,7 @@ func documentDialog() bool {
 	for _, v := range []uint16{0, 0, 450, 280, 0, 0} {
 		word(v)
 	}
-	wide("点屿 · 使用声明与免责条款")
+	wide("N.E.K.O 控制中心 · 使用声明与免责条款")
 	word(10)
 	wide("Microsoft YaHei UI")
 	control := func(style uint32, x, y, w, h, id, class uint16, title string) {

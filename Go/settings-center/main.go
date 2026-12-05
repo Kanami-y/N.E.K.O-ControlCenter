@@ -70,6 +70,7 @@ func main() {
 		signalCenterShow(data)
 		return
 	}
+	defer releaseSingleInstance()
 	if !consent.Ensure(data) {
 		return
 	}

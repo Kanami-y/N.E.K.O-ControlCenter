@@ -1,4 +1,4 @@
-//! DotIsle's playback contract and single lyric timeline representation.
+//! N.E.K.O's playback contract and single lyric timeline representation.
 use serde::{Deserialize,Serialize};
 use std::{collections::BTreeMap,time::Duration};
 #[derive(Clone,Debug,Default,Serialize,Deserialize)]

@@ -23,7 +23,7 @@ func TestInteractionProfile(t *testing.T) {
 			todos = append(todos, map[string]any{"id": fmt.Sprint(i), "title": "测试待办", "date": "2026-11-15", "time": "09:00", "completed": i%2 == 0})
 		}
 		for i := 0; i < 500; i++ {
-			history = append(history, map[string]any{"id": fmt.Sprint(i), "title": "测试通知", "body": "用于重现列表滚动负载", "appName": "点屿", "kind": "notice", "date": "2026-11-15", "clock": "09:00"})
+			history = append(history, map[string]any{"id": fmt.Sprint(i), "title": "测试通知", "body": "用于重现列表滚动负载", "appName": AppShortName, "kind": "notice", "date": "2026-11-15", "clock": "09:00"})
 		}
 		a.State["todos"], a.State["notificationHistory"] = todos, history
 		builds := 0

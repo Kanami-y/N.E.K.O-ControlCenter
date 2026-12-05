@@ -52,7 +52,7 @@ func (c *centerWindow) show() {
 	}
 	c.app.BeginCenterVisit()
 	options := mygo.WindowOptions{
-		Title:             "点屿 · 控制中心",
+		Title:             ui.AppDisplayName,
 		Width:             ui.WindowW,
 		Height:            ui.WindowH,
 		MinWidth:          ui.WindowW,
@@ -77,7 +77,7 @@ func (c *centerWindow) show() {
 	win.OnReadyToShow(func() {
 		c.ready = true
 		startupMark("first-frame")
-		if err := win.SetIcon(ui.AppIcon); err != nil {
+		if err := win.SetIcon(ui.AppIcon()); err != nil {
 			log.Printf("window icon: %v", err)
 		}
 	})
@@ -123,7 +123,7 @@ func (c *centerWindow) hardwareFailure(err error) {
 		win.Destroy()
 	}
 	c.ready, c.released = false, true
-	title, _ := windows.UTF16PtrFromString("点屿 · 控制中心")
+	title, _ := windows.UTF16PtrFromString(ui.AppDisplayName)
 	text, _ := windows.UTF16PtrFromString(fmt.Sprintf("D3D11 硬件渲染不可用，已关闭控制中心，未切换到 CPU 渲染。\n\n请检查显卡驱动，再重新打开控制中心。\n\n%v", err))
 	const errorDialog = 0x00010010 // MB_SETFOREGROUND | MB_ICONERROR
 	windows.NewLazySystemDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), errorDialog)

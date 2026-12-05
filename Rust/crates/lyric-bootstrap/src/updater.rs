@@ -127,7 +127,7 @@ fn asset_digest(manifest: &str, name: &str) -> Option<String> {
 }
 
 pub fn manifest_digest(manifest: &str, version: &str) -> Option<String> {
-    asset_digest(manifest, &format!("LyricIsland-{version}-Portable.zip"))
+    asset_digest(manifest, &format!("NekoControlCenter-{version}-Portable.zip"))
 }
 
 fn mirror_download(target: &Path, version: &str, host: &str, key: &str) -> Result<(String, String, String)> {
@@ -142,8 +142,8 @@ fn mirror_download(target: &Path, version: &str, host: &str, key: &str) -> Resul
     let api = format!("https://{host}/api/v5/repos/{}/{}", &captures[1], &captures[2]);
     let release: Value = serde_json::from_slice(&http::get_bytes(&format!("{api}/releases/tags/v{version}"), 2 * 1024 * 1024)?)?;
     let pairs = [
-        (format!("DotIsle-{version}-SHA256.txt"), format!("DotIsle-{version}-Portable.7z")),
-        (format!("LyricIsland-{version}-SHA256.txt"), format!("LyricIsland-{version}-Portable.zip")),
+        (format!("NekoControlCenter-{version}-SHA256.txt"), format!("NekoControlCenter-{version}-Portable.7z")),
+        (format!("NekoControlCenter-{version}-SHA256.txt"), format!("NekoControlCenter-{version}-Portable.zip")),
     ];
     let direct = |name: &str| release["assets"].as_array().and_then(|items| items.iter().find(|item| item["name"].as_str() == Some(name))).and_then(|item| item["browser_download_url"].as_str()).map(str::to_owned);
     for (manifest_name, package_name) in &pairs {
@@ -181,7 +181,7 @@ pub fn gitcode_pair(target: &Path, version: &str) -> Result<(String, String)> {
 
 fn package_name(url:&str,manifest:&str,version:&str,hint:Option<&str>)->Result<String>{
  let name=url.split('?').next().unwrap_or(url).rsplit('/').next().unwrap_or("");
- let expected=[format!("DotIsle-{version}-Portable.7z"),format!("LyricIsland-{version}-Portable.zip")];
+ let expected=[format!("NekoControlCenter-{version}-Portable.7z"),format!("NekoControlCenter-{version}-Portable.zip")];
  if let Some(hint)=hint.filter(|h|!h.is_empty()){
   if !expected.iter().any(|valid|valid==hint)||asset_digest(manifest,hint).is_none()||name!="download"&&name!=hint{return Err(Error("更新附件名称与校验清单不符".into()));}
   return Ok(hint.to_owned());
@@ -198,8 +198,8 @@ fn package_name(url:&str,manifest:&str,version:&str,hint:Option<&str>)->Result<S
 
 fn primary_pair(version: &str, preferred: &Option<(String, String)>) -> (String, String) {
     if let Some(pair) = preferred { return pair.clone(); }
-    let prefix = "https://github.com/Heiamer/DotIsle/releases/download/";
-    let root = format!("{prefix}v{version}/DotIsle-{version}");
+    let prefix = "https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/";
+    let root = format!("{prefix}v{version}/NekoControlCenter-{version}");
     (
         format!("{root}-SHA256.txt"),
         format!("{root}-Portable.7z"),
@@ -236,8 +236,8 @@ fn prepare_download(target: &Path, version: &str, scratch: &Path, preferred: Opt
                 }
             }
             pinned = Some((asset_name.clone(), expected.clone()));
-            let github = format!("https://github.com/Heiamer/DotIsle/releases/download/v{version}/");
-            let index = format!("LyricIsland-{version}-Modules.json");
+            let github = format!("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/v{version}/");
+            let index = format!("NekoControlCenter-{version}-Modules.json");
             if step == 0 && manifest_url.starts_with(&github) {
                 if let Some(index_hash) = asset_digest(&manifest, &index) {
                     match crate::module_update::prepare(target, version, scratch, &github, &index, &index_hash, reporter) {
@@ -278,22 +278,22 @@ fn prepare_download(target: &Path, version: &str, scratch: &Path, preferred: Opt
 mod source_priority_tests{
  use super::*;
  #[test]fn opaque_mirror_url_uses_the_exact_selected_package(){
-  let hash="a".repeat(64);let manifest=format!("{hash}  DotIsle-5.2.7-Portable.7z\n{hash}  LyricIsland-5.2.7-Portable.zip");
+  let hash="a".repeat(64);let manifest=format!("{hash}  NekoControlCenter-5.2.7-Portable.7z\n{hash}  NekoControlCenter-5.2.7-Portable.zip");
   let url="https://gitcode.com/api/v5/repos/a/b/releases/1/attach_files/2/download";
-  assert_eq!(package_name(url,&manifest,"5.2.7",Some("DotIsle-5.2.7-Portable.7z")).unwrap(),"DotIsle-5.2.7-Portable.7z");
+  assert_eq!(package_name(url,&manifest,"5.2.7",Some("NekoControlCenter-5.2.7-Portable.7z")).unwrap(),"NekoControlCenter-5.2.7-Portable.7z");
   assert!(package_name(url,&manifest,"5.2.7",None).is_err());
   assert!(package_name(url,&manifest,"5.2.7",Some("../evil.zip")).is_err());
-  assert!(package_name("https://github.com/a/DotIsle-5.2.7-Portable.7z",&manifest,"5.2.7",Some("LyricIsland-5.2.7-Portable.zip")).is_err());
+  assert!(package_name("https://github.com/a/NekoControlCenter-5.2.7-Portable.7z",&manifest,"5.2.7",Some("NekoControlCenter-5.2.7-Portable.zip")).is_err());
  }
  #[test]fn selected_download_source_and_exact_pair_are_preserved(){
   let domestic=Some(("https://gitee.com/mirror/checksum".into(),"https://gitee.com/mirror/archive".into()));
   assert_eq!(primary_pair("5.0.3-rc3",&domestic),domestic.clone().unwrap());
-  let exact=Some(("https://github.com/Heiamer/DotIsle/releases/download/v5.0.3-rc3/custom-hash".into(),"https://github.com/Heiamer/DotIsle/releases/download/v5.0.3-rc3/custom-zip".into()));
+  let exact=Some(("https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/v5.0.3-rc3/custom-hash".into(),"https://github.com/Kanami-y/N.E.K.O-ControlCenter/releases/download/v5.0.3-rc3/custom-zip".into()));
   assert_eq!(primary_pair("5.0.3-rc3",&exact),exact.unwrap());
-  assert!(primary_pair("5.2.6",&None).1.ends_with("DotIsle-5.2.6-Portable.7z"));
+  assert!(primary_pair("5.2.6",&None).1.ends_with("NekoControlCenter-5.2.6-Portable.7z"));
  }
  #[test]fn official_hosts_include_gitcode_and_reject_lookalikes(){
-  assert!(official_url("https://gitcode.com/Heiamer/Dotisle/releases/download/v5.2.3/DotIsle-5.2.3-Portable.7z"));
+  assert!(official_url("https://gitcode.com/Heiamer/Dotisle/releases/download/v5.2.3/NekoControlCenter-5.2.3-Portable.7z"));
   assert!(official_url("https://gitee.com/api/v5/repos/heiamer/abc/releases/1/attach_files/2/download"));
   assert!(!official_url("https://gitcode.com.evil.test/x"));
   assert!(!official_url("http://gitcode.com/x"));
@@ -307,8 +307,8 @@ mod source_priority_tests{
   std::fs::create_dir_all(target.join("Assets")).unwrap();
   std::fs::write(target.join("Assets/UpdateSources.json"), include_str!("../../../../Assets/UpdateSources.json")).unwrap();
   let (manifest, package) = gitcode_pair(&target, "5.2.3").unwrap();
-  assert!(manifest.ends_with("DotIsle-5.2.3-SHA256.txt"), "{manifest}");
-  assert!(package.ends_with("DotIsle-5.2.3-Portable.7z"), "{package}");
+  assert!(manifest.ends_with("NekoControlCenter-5.2.3-SHA256.txt"), "{manifest}");
+  assert!(package.ends_with("NekoControlCenter-5.2.3-Portable.7z"), "{package}");
   assert!(official_url(&manifest) && official_url(&package));
   let _ = std::fs::remove_dir_all(&target);
  }
@@ -411,7 +411,7 @@ pub fn wait(pid: i32) -> Result<()> {
 }
 
 pub fn start(target: &Path, data: &Path) -> Result<()> {
-    let executable = target.join("LyricIsland.exe");
+    let executable = target.join("NekoControlCenter.exe");
     let mut command = std::process::Command::new(&executable);
     if !data.as_os_str().is_empty() { command.arg("--data-dir").arg(data); }
     command.current_dir(target);
@@ -432,10 +432,14 @@ pub fn merge_marker(stage: &Path, target: &Path, version: &str) -> Result<()> {
     paths::write_json(&stage.join(payload::INSTALLED_MARKER), &marker)
 }
 
-pub fn executable_hash(target: &Path) -> Result<String> { Ok(lyric_archive::sha256_file(&target.join("LyricIsland.exe"))?) }
+pub fn executable_hash(target: &Path) -> Result<String> {
+    let current = target.join(lyric_core::brand::EXE);
+    let executable = if current.is_file() { current } else { target.join(lyric_core::brand::LEGACY_EXE) };
+    Ok(lyric_archive::sha256_file(&executable)?)
+}
 
 pub fn self_test(report: &Path) -> Result<()> {
-    let root = paths::temp_unique("LyricIsland.UpdateTest");
+    let root = paths::temp_unique("NekoControlCenter.UpdateTest");
     std::fs::create_dir_all(&root)?;
     let outcome = (|| -> Result<()> {
         let target = root.join("target");
@@ -455,7 +459,7 @@ pub fn self_test(report: &Path) -> Result<()> {
         }
         let evil = root.join("evil.zip");
         let mut writer = ZipWriter::create(&evil)?;
-        writer.add_bytes("LyricIsland-9.9/../escape", b"bad")?;
+        writer.add_bytes("NekoControlCenter-9.9/../escape", b"bad")?;
         writer.finish()?;
         if extract(&evil, &root.join("extract"), "9.9").is_ok() { return Err(Error("unsafe ZIP accepted".into())); }
         // Exercise a major update that ships neither the old DLLs nor the old font set.
@@ -464,11 +468,11 @@ pub fn self_test(report: &Path) -> Result<()> {
         std::fs::create_dir_all(installed.join("Assets"))?;
         std::fs::create_dir_all(&user_data)?;
         std::fs::write(user_data.join("settings.json"), b"keep")?;
-        std::fs::write(installed.join("LyricIsland.exe"), b"old")?;
+        std::fs::write(installed.join("NekoControlCenter.exe"), b"old")?;
         for obsolete in ["dotisle_glow.dll", "dotisle_osd.dll"] {
             std::fs::write(installed.join(obsolete), b"shipped")?;
         }
-        paths::write_json(&installed.join(payload::RUNTIME_INVENTORY), &json!({"schemaVersion":1,"product":"DotIsle","version":"9.8","files":{
+        paths::write_json(&installed.join(payload::RUNTIME_INVENTORY), &json!({"schemaVersion":1,"product":"NekoControlCenter","version":"9.8","files":{
             "dotisle_glow.dll":lyric_archive::sha256_bytes(b"shipped"),"dotisle_osd.dll":lyric_archive::sha256_bytes(b"shipped")
         }}))?;
         std::fs::write(installed.join("dotisle_osd.dll"), b"user replacement")?;
@@ -480,14 +484,14 @@ pub fn self_test(report: &Path) -> Result<()> {
         ] {
             let zip = root.join(format!("{kind}.zip"));
             let mut writer = ZipWriter::create(&zip)?;
-            let inventory = json!({"schemaVersion":1,"product":"DotIsle",
+            let inventory = json!({"schemaVersion":1,"product":"NekoControlCenter",
                 "version": if wrong_version { "9.8" } else { "9.9" },
-                "files":{"LyricIsland.exe":lyric_archive::sha256_bytes(b"new"),"Assets/New.txt":lyric_archive::sha256_bytes(b"added")}});
-            writer.add_bytes(&format!("LyricIsland-9.9/{}", payload::RUNTIME_INVENTORY), &serde_json::to_vec(&inventory)?)?;
-            writer.add_bytes("LyricIsland-9.9/LyricIsland.exe", if corrupt { b"bad" } else { b"new" })?;
-            if !missing { writer.add_bytes("LyricIsland-9.9/Assets/New.txt", b"added")?; }
-            if extra { writer.add_bytes("LyricIsland-9.9/extra.dll", b"extra")?; }
-            if alias { writer.add_bytes("LyricIsland-9.9/assets/new.TXT", b"duplicate")?; }
+                "files":{"NekoControlCenter.exe":lyric_archive::sha256_bytes(b"new"),"Assets/New.txt":lyric_archive::sha256_bytes(b"added")}});
+            writer.add_bytes(&format!("NekoControlCenter-9.9/{}", payload::RUNTIME_INVENTORY), &serde_json::to_vec(&inventory)?)?;
+            writer.add_bytes("NekoControlCenter-9.9/NekoControlCenter.exe", if corrupt { b"bad" } else { b"new" })?;
+            if !missing { writer.add_bytes("NekoControlCenter-9.9/Assets/New.txt", b"added")?; }
+            if extra { writer.add_bytes("NekoControlCenter-9.9/extra.dll", b"extra")?; }
+            if alias { writer.add_bytes("NekoControlCenter-9.9/assets/new.TXT", b"duplicate")?; }
             writer.finish()?;
             let candidate = extract(&zip, &root.join(format!("stage-{kind}")), "9.9");
             if kind != "valid" {
@@ -496,10 +500,10 @@ pub fn self_test(report: &Path) -> Result<()> {
             }
             let stage = candidate?;
             let retired = crate::update_cleanup::plan(&stage, &installed)?;
-            let work = paths::temp_unique("LyricIsland.Update");
+            let work = paths::temp_unique("NekoControlCenter.Update");
             let mut bad_start = || Err(Error("simulated launch failure".into()));
             if apply(&stage, &installed, &root.join("failed-start"), 0, Some(&mut bad_start)).is_ok()
-                || std::fs::read(installed.join("LyricIsland.exe"))? != b"old"
+                || std::fs::read(installed.join("NekoControlCenter.exe"))? != b"old"
                 || !installed.join("dotisle_glow.dll").is_file() {
                 return Err(Error("launch rollback failed".into()));
             }
@@ -555,10 +559,11 @@ pub fn run(args: Vec<String>) -> i32 {
         target = Some(target_path.clone());
         data = Some(data_path.clone());
         let (authenticated, job, nonce) = if args.len() >= 10 { (true, args[8].clone(), args[9].clone()) } else { (false, String::new(), String::new()) };
-        if !target_path.join("LyricIsland.exe").is_file() { return Err(Error("找不到原应用".into())); }
-        let mutex_name = format!("Local.LyricIsland.OTA.{}", executable_hash(&target_path)?);
+        let current = target_path.join(lyric_core::brand::EXE);
+        if !current.is_file() && !target_path.join(lyric_core::brand::LEGACY_EXE).is_file() { return Err(Error("找不到原应用".into())); }
+        let mutex_name = format!("Local.NekoControlCenter.OTA.{}", executable_hash(&target_path)?);
         let _gate = win::NamedMutex::acquire(&mutex_name)?.ok_or_else(|| Error("已有更新正在进行".into()))?;
-        let work = paths::temp_unique("LyricIsland.Update");
+        let work = paths::temp_unique("NekoControlCenter.Update");
         std::fs::create_dir_all(&work)?;
         scratch = Some(work.clone());
         let preferred = if args.len() >= 8 && !args[6].is_empty() && !args[7].is_empty() { Some((args[6].clone(), args[7].clone())) } else { None };
@@ -649,7 +654,7 @@ pub fn run(args: Vec<String>) -> i32 {
                 let _ = std::fs::write(path.join("failure.txt"), error.to_string());
                 format!("\n诊断和备份：{}", path.display())
             }).unwrap_or_default();
-            win::message_box(&format!("在线更新未完成：{error}{details}"), "点屿在线更新", true);
+            win::message_box(&format!("在线更新未完成：{error}{details}"), "N.E.K.O 控制中心在线更新", true);
             1
         }
     }
@@ -671,7 +676,7 @@ mod update_file_tests {
 
     #[test]
     fn locked_destination_does_not_get_rewritten_during_rollback() {
-        let root = paths::temp_unique("DotIsle.LockedDestinationTest");
+        let root = paths::temp_unique("NekoControlCenter.LockedDestinationTest");
         let stage = root.join("stage"); let target = root.join("target"); let backup = root.join("backup");
         std::fs::create_dir_all(&stage).unwrap(); std::fs::create_dir_all(&target).unwrap();
         for (file, original) in [("a.bin", b"old a"), ("b.bin", b"old b")] {
@@ -690,7 +695,7 @@ mod update_file_tests {
 
     #[test]
     fn transient_sharing_lock_is_retried() {
-        let root = paths::temp_unique("DotIsle.TransientLockTest");
+        let root = paths::temp_unique("NekoControlCenter.TransientLockTest");
         std::fs::create_dir_all(&root).unwrap();
         let input = root.join("input.bin"); let destination = root.join("runtime.bin");
         std::fs::write(&input, b"new").unwrap(); std::fs::write(&destination, b"old").unwrap();
@@ -704,7 +709,7 @@ mod update_file_tests {
 
     #[test]
     fn unchanged_locked_assets_are_preserved_while_changed_files_are_updated() {
-        let root = paths::temp_unique("DotIsle.LockedAssetTest");
+        let root = paths::temp_unique("NekoControlCenter.LockedAssetTest");
         let stage = root.join("stage");let target = root.join("target");let backup = root.join("backup");
         std::fs::create_dir_all(&stage).unwrap();std::fs::create_dir_all(&target).unwrap();
         for directory in [&stage, &target] { std::fs::write(directory.join("font.ttf"), b"same font bytes").unwrap(); }

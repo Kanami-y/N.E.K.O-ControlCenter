@@ -10,21 +10,23 @@ unsafe fn open(path:&str,write:bool)->Result<Key,String>{let path=wide(path);let
     if write{RegCreateKeyExW(HKEY_CURRENT_USER,PCWSTR(path.as_ptr()),None,None,REG_OPTION_NON_VOLATILE,KEY_READ|KEY_WRITE,None,&mut key,None).ok().map_err(error)?}
     else{RegOpenKeyExW(HKEY_CURRENT_USER,PCWSTR(path.as_ptr()),None,KEY_READ,&mut key).ok().map_err(error)?}Ok(Key(key))
 }
-unsafe fn read_value(key:&Key)->Option<(REG_VALUE_TYPE,Vec<u8>)>{let name=wide("LyricIsland");let mut kind=REG_VALUE_TYPE::default();let mut length=0;
+unsafe fn read_value(key:&Key,name:&str)->Option<(REG_VALUE_TYPE,Vec<u8>)>{let name=wide(name);let mut kind=REG_VALUE_TYPE::default();let mut length=0;
     RegQueryValueExW(key.0,PCWSTR(name.as_ptr()),None,Some(&mut kind),None,Some(&mut length)).ok().ok()?;
     if length>65536{return None}let mut bytes=vec![0u8;length as usize];RegQueryValueExW(key.0,PCWSTR(name.as_ptr()),None,Some(&mut kind),Some(bytes.as_mut_ptr()),Some(&mut length)).ok().ok()?;Some((kind,bytes))
 }
 /// Accepts both the extracted runtime executable and the single-file launcher
-/// (`DotIsle-<version>.exe`), which is the path login startup registers.
+/// (`NekoControlCenter-<version>.exe`), which is the path login startup registers.
 fn launcher_name(name:&str)->bool{
-    name.eq_ignore_ascii_case("LyricIsland.exe")||(name.len()>12&&name.get(..8).is_some_and(|p|p.eq_ignore_ascii_case("DotIsle-"))&&name.to_ascii_lowercase().ends_with(".exe"))
+    ["NekoControlCenter.exe","NekoControlCenter.Center.exe","LyricIsland.exe"].iter().any(|candidate|name.eq_ignore_ascii_case(candidate))
+        ||(name.len()>18&&name.get(..18).is_some_and(|p|p.eq_ignore_ascii_case("NekoControlCenter-"))&&name.to_ascii_lowercase().ends_with(".exe"))
+        ||(name.len()>12&&name.get(..8).is_some_and(|p|p.eq_ignore_ascii_case("DotIsle-"))&&name.to_ascii_lowercase().ends_with(".exe"))
 }
 pub fn parse_command(command:&str)->Option<String>{
     if !command.starts_with('"'){return None}let end=command[1..].find('"')?+1;if command[end+1..].trim()!="--startup"{return None}
     let path=&command[1..end];if !Path::new(path).is_absolute()||!launcher_name(&Path::new(path).file_name()?.to_string_lossy()){return None}Some(path.into())
 }
 pub fn startup_info(path:Option<&str>)->Value{
-    let registered=unsafe{open(path.unwrap_or(RUN),false).ok().and_then(|k|read_value(&k)).and_then(|(kind,bytes)|{
+    let registered=unsafe{open(path.unwrap_or(RUN),false).ok().and_then(|k|read_value(&k,"NekoControlCenter").or_else(||read_value(&k,"LyricIsland"))).and_then(|(kind,bytes)|{
         if kind!=REG_SZ{return None}let wide=bytes.chunks_exact(2).map(|b|u16::from_le_bytes([b[0],b[1]])).collect::<Vec<_>>();let text=String::from_utf16_lossy(&wide);parse_command(text.trim_end_matches('\0'))
     })};let enabled=registered.as_ref().is_some_and(|p|Path::new(p).is_file());
     json!({"registered":registered.is_some(),"enabled":enabled,"executable":registered,"status":if enabled{"已注册登录启动；没有音乐播放时驻留系统托盘。"}else if registered.is_some(){"启动路径已失效，请重新开启以修复。"}else{"尚未启用登录启动。"}})
@@ -32,10 +34,10 @@ pub fn startup_info(path:Option<&str>)->Value{
 pub fn set_startup(enabled:bool,exe:&str,settings_path:&Path,settings:&Value,key_path:Option<&str>)->Result<(),String>{unsafe{
     if enabled&&(!Path::new(exe).is_file()||parse_command(&format!("\"{exe}\" --startup")).is_none()||exe.contains('"')){return Err("启动程序路径无效。".into())}
     let command=format!("\"{exe}\" --startup");if enabled&&command.encode_utf16().count()>260{return Err("程序路径太长，无法注册登录启动。".into())}
-    let key=open(key_path.unwrap_or(RUN),true)?;let previous=read_value(&key);let name=wide("LyricIsland");
-    let result=(||{if enabled{let bytes=wide(&command).iter().flat_map(|c|c.to_le_bytes()).collect::<Vec<_>>();RegSetValueExW(key.0,PCWSTR(name.as_ptr()),None,REG_SZ,Some(&bytes)).ok().map_err(error)?}else{let result=RegDeleteValueW(key.0,PCWSTR(name.as_ptr()));if result.0!=0&&result.0!=2{return Err(format!("Registry error {}",result.0))}}
+    let key=open(key_path.unwrap_or(RUN),true)?;let previous=read_value(&key,"NekoControlCenter");let legacy=read_value(&key,"LyricIsland");let name=wide("NekoControlCenter");let old_name=wide("LyricIsland");
+    let result=(||{if enabled{let bytes=wide(&command).iter().flat_map(|c|c.to_le_bytes()).collect::<Vec<_>>();RegSetValueExW(key.0,PCWSTR(name.as_ptr()),None,REG_SZ,Some(&bytes)).ok().map_err(error)?;let _=RegDeleteValueW(key.0,PCWSTR(old_name.as_ptr()));}else{for value in [&name,&old_name]{let result=RegDeleteValueW(key.0,PCWSTR(value.as_ptr()));if result.0!=0&&result.0!=2{return Err(format!("Registry error {}",result.0))}}}
         crate::io::save_settings(settings_path,settings)
-    })();if result.is_err(){if let Some((kind,bytes))=previous{let _=RegSetValueExW(key.0,PCWSTR(name.as_ptr()),None,kind,Some(&bytes));}else{let _=RegDeleteValueW(key.0,PCWSTR(name.as_ptr()));}}result
+    })();if result.is_err(){for (value,old) in [(&name,previous),(&old_name,legacy)]{if let Some((kind,bytes))=old{let _=RegSetValueExW(key.0,PCWSTR(value.as_ptr()),None,kind,Some(&bytes));}else{let _=RegDeleteValueW(key.0,PCWSTR(value.as_ptr()));}}}result
 }}
 /// Declare per-monitor DPI awareness for this process.
 ///
@@ -49,14 +51,14 @@ pub fn ensure_per_monitor_dpi_awareness(){
     unsafe{let _=SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);}
 }
 pub fn tray_menu(x:i32,y:i32)->Result<(),String>{unsafe{
-    let class=wide("STATIC");let title=wide("DotIsle");let owner=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_LAYERED,PCWSTR(class.as_ptr()),PCWSTR(title.as_ptr()),WS_POPUP,x,y,1,1,None,None,None,None).map_err(error)?;
+    let class=wide("STATIC");let title=wide("N.E.K.O 控制中心");let owner=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_LAYERED,PCWSTR(class.as_ptr()),PCWSTR(title.as_ptr()),WS_POPUP,x,y,1,1,None,None,None,None).map_err(error)?;
     let _=SetLayeredWindowAttributes(owner,windows::Win32::Foundation::COLORREF(0),0,LWA_ALPHA);let _=ShowWindow(owner,SW_SHOWNOACTIVATE);let _=SetForegroundWindow(owner);
     let menu=CreatePopupMenu().map_err(error)?;
     for (id,label) in [(1,"展开灵动岛"),(2,"显示 / 隐藏灵动岛"),(3,"设置"),(4,"退出")]{let label=wide(label);AppendMenuW(menu,MF_STRING,id,PCWSTR(label.as_ptr())).map_err(error)?}
     let chosen=TrackPopupMenuEx(menu,(TPM_RETURNCMD|TPM_RIGHTBUTTON).0,x,y,owner,None).0;
     let _=DestroyMenu(menu);let _=DestroyWindow(owner);
     let command=match chosen{1=>"expand",2=>"toggleVisibility",3=>"settings",4=>"exit",_=>return Ok(())};
-    crate::io::pipe_request("LyricIsland.Settings.v3",&json!({"version":1,"command":command}))?;Ok(())
+    crate::io::pipe_request(lyric_core::brand::SETTINGS_PIPE,&json!({"version":1,"command":command}))?;Ok(())
 }}
 pub fn favorite(title:&str,source:&str,invoke:bool)->Value{
     if source!="Netease"{return json!({"success":false,"message":"当前播放器暂不支持喜欢操作"})}
@@ -131,4 +133,3 @@ fn seed(key_path:&str,command:&str){unsafe{let key=open(key_path,true).unwrap();
     assert!(set_startup(true,"C:\\definitely\\missing\\LyricIsland.exe",&settings_path,&settings,Some(&scratch.key)).is_err());
     assert_eq!(startup_info(Some(&scratch.key))["registered"],json!(false),"a refused enable still wrote the value");
 }}
-

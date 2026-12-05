@@ -1,4 +1,4 @@
-// Rossela wordmark shared with About, README and the native renderer.
+// N.E.K.O system-font wordmark shared by About and the opening animation.
 package ui
 
 import (
@@ -8,16 +8,17 @@ import (
 	"math"
 	"os"
 	"strconv"
-	"sync"
 )
 
 // Pure typography "Light & Refraction" entrance: directional light shaft + caustics, Snell lens refraction, chromatic dispersion convergence, internal prismatic caustic sweep, and i-dot crystal glint.
 const (
-	sigWrite      = 0.96
-	sigHold       = 0.30
-	sigExit       = 0.24
-	openingLightW = 104
-	openingLightH = 65
+	sigWrite                = 0.96
+	sigHold                 = 0.30
+	sigExit                 = 0.24
+	openingLightW           = 104
+	openingLightH           = 65
+	signatureWidth  float32 = 328
+	signatureHeight float32 = 165.8876
 )
 
 var openingLightShader = shader.MustCompile(`package main
@@ -375,29 +376,6 @@ func sigDrawStarGlint(pc *ui.Painter, cx, cy, arm, rotRad float32, c ui.Color) {
 	pc.FillPath(&p, c)
 }
 
-var wordmarkOnce sync.Once
-var wordmarkContours [][][]sigPoint
-var wordmarkPieces []sigGlyphPiece
-
-func sigPiecePivot(contours [][]sigPoint, baselineBias float64) (float64, float64) {
-	first := true
-	var minX, maxX, minY, maxY float64
-	for _, pts := range contours {
-		for _, pt := range pts {
-			if first {
-				minX, maxX, minY, maxY, first = pt.x, pt.x, pt.y, pt.y, false
-				continue
-			}
-			minX, maxX = min(minX, pt.x), max(maxX, pt.x)
-			minY, maxY = min(minY, pt.y), max(maxY, pt.y)
-		}
-	}
-	if first {
-		return 0, 0
-	}
-	return (minX + maxX) / 2, minY + baselineBias*(maxY-minY)
-}
-
 func sigEaseOutQuint(t float64) float64 {
 	u := 1 - clampF64(t, 0, 1)
 	return 1 - u*u*u*u*u
@@ -419,46 +397,14 @@ func sigDotSpring(t float64) float64 {
 	return 1 - math.Exp(-4.6*u)*math.Cos(1.5*math.Pi*u)
 }
 
-func wordmarkBuild() {
-	wordmarkOnce.Do(func() {
-		for _, outline := range signatureOutlines {
-			wordmarkContours = append(wordmarkContours, sigParsePath(outline))
-		}
-		makePiece := func(contours [][]sigPoint, bias float64) sigGlyphPiece {
-			px, py := sigPiecePivot(contours, bias)
-			return sigGlyphPiece{contours: contours, px: px, py: py}
-		}
-		for i, c := range wordmarkContours {
-			if i == 3 {
-				stem := c
-				if len(c) > 0 {
-					stem = c[:1]
-				}
-				wordmarkPieces = append(wordmarkPieces, makePiece(stem, 0.62))
-				continue
-			}
-			wordmarkPieces = append(wordmarkPieces, makePiece(c, 0.62))
-		}
-		if len(wordmarkContours) > 3 && len(wordmarkContours[3]) > 1 {
-			wordmarkPieces = append(wordmarkPieces, makePiece(wordmarkContours[3][1:2], 0.50))
-		}
+func drawWordmark(c *ui.Context, x, y, w, h float32, rgb uint32) {
+	fontSize := min(h*0.62, w/4.9)
+	ui.Box(c).Absolute().Left(x).Top(y).Width(w).Height(h).Justify(ui.Center).AlignItems(ui.Center).Label("N.E.K.O 字标").IgnoreInput(true).Children(func() {
+		ui.Text(c, AppShortName).Font(UIFont).FontSize(fontSize).FontWeight(600).FixedLineHeight(fontSize * 1.2).TextColor(Col(rgb)).SingleLine()
 	})
 }
-func drawWordmark(c *ui.Context, x, y, w, h float32, rgb uint32) {
-	wordmarkBuild()
-	ui.Box(c).Absolute().Left(x).Top(y).Width(w).Height(h).Label("Dotisle Rossela 字标").IgnoreInput(true).
-		Draw(func(pc *ui.Painter, r ui.Rect) {
-			scale := min(r.W/signatureWidth, r.H/signatureHeight)
-			tr := func(pt sigPoint) (float32, float32) {
-				return r.X + r.W/2 + (float32(pt.x)-signatureWidth/2)*scale, r.Y + r.H/2 + (float32(pt.y)-signatureHeight/2)*scale
-			}
-			for _, outline := range wordmarkContours {
-				pc.FillPath(sigPathPoly(outline, tr), Col(rgb))
-			}
-		})
-}
 func (a *App) drawSignature(c *ui.Context, x, y, w, h float32, elapsed float64, reduced bool) {
-	_, alpha := sigInk(elapsed, reduced)
+	ink, alpha := sigInk(elapsed, reduced)
 	if elapsed < 0 || alpha <= 0 {
 		return
 	}
@@ -466,148 +412,45 @@ func (a *App) drawSignature(c *ui.Context, x, y, w, h float32, elapsed float64, 
 		drawWordmark(c, x, y, w, h, a.Palette.Scheme.OnSurface)
 		return
 	}
-	wordmarkBuild()
-	pad := float32(36)
 	t := elapsed / sigSlow()
-	inkRGB := a.Palette.Scheme.OnSurface
-	dark := a.Palette.Dark
-
-	ui.Box(c).Absolute().Left(x - pad).Top(y - pad).Width(w + pad*2).Height(h + pad*2).Label("Dotisle Rossela 字标").IgnoreInput(true).
-		Draw(func(pc *ui.Painter, r ui.Rect) {
-			baseScale := float64(min(w/signatureWidth, h/signatureHeight))
-			cx0 := float64(r.X + r.W/2)
-			cy0 := float64(r.Y + r.H/2)
-
-			macroT := sigEaseOutCubic(clampF64(t/0.85, 0, 1))
-			macroScale := 0.965 + 0.035*macroT
-			macroY := 5.0 * (1 - macroT)
-			if t > sigWrite+sigHold {
-				exitP := float64(motionEase(float32(clampF64((t-sigWrite-sigHold)/sigExit, 0, 1))))
-				macroScale *= 1 + 0.025*exitP
-				macroY -= 8.0 * exitP
-			}
-
-			sheenActive := t > 0.42 && t < 1.08
-			hasSheen := false
-			var sheenPath ui.Path
-			front := -0.18 + 1.48*sigEaseOutCubic(clampF64(t/0.94, 0, 1))
-
-			for i, piece := range wordmarkPieces {
-				if i >= len(sigGlyphSpecs) {
-					break
-				}
-				spec := sigGlyphSpecs[i]
-				u := clampF64((t-spec.start)/spec.dur, 0, 1)
-				if u <= 0 {
-					continue
-				}
-				var moveP, scP, fillA float64
-				if spec.isDot {
-					moveP = sigDotSpring(u)
-					scP = moveP
-					fillA = sigEaseOutCubic(clampF64(u/0.45, 0, 1))
-				} else {
-					moveP = sigEaseOutQuint(u)
-					scP = moveP
-					fillA = sigEaseOutCubic(clampF64((u-0.06)/0.56, 0, 1))
-				}
-				tx := spec.dx * (1 - moveP)
-				ty := spec.dy * (1 - moveP)
-				rad := spec.rotDeg * (1 - moveP) * math.Pi / 180
-				cosR, sinR := math.Cos(rad), math.Sin(rad)
-				sc := spec.scale0 + (1-spec.scale0)*scP
-				warpDecay := max(0.0, 1.0-moveP)
-
-				tr := func(pt sigPoint) (float32, float32) {
-					lx := (pt.x - piece.px) * sc
-					ly := (pt.y - piece.py) * sc
-					rx := lx*cosR - ly*sinR + piece.px + tx
-					ry := lx*sinR + ly*cosR + piece.py + ty
-					proj := (rx + (ry-float64(signatureHeight)*0.5)*0.28) / float64(signatureWidth)
-					d := (proj - front) / 0.22
-					lensWarp := math.Exp(-d*d*1.8) * d * 7.2 * warpDecay
-					rx += lensWarp * 0.95
-					ry += lensWarp * -0.31
-					gx := cx0 + (rx-float64(signatureWidth)/2)*baseScale*macroScale
-					gy := cy0 + (ry-float64(signatureHeight)/2)*baseScale*macroScale + macroY*baseScale
-					return float32(gx), float32(gy)
-				}
-
-				disp := 1.0 - sigEaseOutCubic(clampF64((u-0.04)/0.76, 0, 1))
-				if disp > 0.01 && fillA > 0.01 {
-					dispPx := float32((4.2 * disp) * baseScale)
-					offX, offY := dispPx*0.94, dispPx*-0.34
-					coolCol := AlphaCol(0x0284C7, 0.30*disp*fillA)
-					warmCol := AlphaCol(0xEA580C, 0.24*disp*fillA)
-					if dark {
-						coolCol = AlphaCol(0x7DD3FC, 0.46*disp*fillA)
-						warmCol = AlphaCol(0xFCD34D, 0.38*disp*fillA)
-					}
-					pc.FillPath(sigPathPoly(piece.contours, func(pt sigPoint) (float32, float32) {
-						px, py := tr(pt)
-						return px + offX, py + offY
-					}), coolCol)
-					pc.FillPath(sigPathPoly(piece.contours, func(pt sigPoint) (float32, float32) {
-						px, py := tr(pt)
-						return px - offX, py - offY
-					}), warmCol)
-				}
-
-				path := sigPathPoly(piece.contours, tr)
-				if fillA > 0.002 {
-					pc.FillPath(path, AlphaCol(inkRGB, fillA))
-				}
-				if sheenActive && fillA > 0.35 {
-					for _, pts := range piece.contours {
-						for j, pt := range pts {
-							px, py := tr(pt)
-							if j == 0 {
-								sheenPath.MoveTo(px, py)
-							} else {
-								sheenPath.LineTo(px, py)
-							}
-						}
-						if len(pts) > 0 {
-							sheenPath.Close()
-							hasSheen = true
-						}
-					}
-				}
-			}
-
-			if sheenActive && hasSheen {
-				sheenU := clampF64((t-0.42)/0.66, 0, 1)
-				env := sigEaseOutCubic(clampF64(sheenU/0.16, 0, 1)) * (1 - sigEaseOutCubic(clampF64((sheenU-0.78)/0.22, 0, 1)))
-				if env > 0.004 {
-					center := -0.22 + 1.44*sigEaseOutCubic(sheenU)
-					pc.FillPathGradient(&sheenPath, ui.LinearGradient{
-						Angle: 68,
-						Stops: sigPrismGradientStops(center, dark, env),
-					})
-				}
-			}
-
-			if t > 0.66 && t < 0.96 && len(wordmarkPieces) > 7 {
-				glintA := math.Sin(math.Pi * clampF64((t-0.66)/0.30, 0, 1))
-				if glintA > 0.01 {
-					dot := wordmarkPieces[7]
-					dotX := float32(cx0 + (dot.px-float64(signatureWidth)/2)*baseScale*macroScale + 1.8*baseScale)
-					dotY := float32(cy0 + (dot.py-float64(signatureHeight)/2)*baseScale*macroScale + (macroY-1.8)*baseScale)
-					arm := float32((4.6 + 2.4*glintA) * baseScale)
-					haloCol := AlphaCol(0x38BDF8, 0.22*glintA)
-					coreCol := AlphaCol(0xFFFFFF, 0.72*glintA)
-					if dark {
-						haloCol = AlphaCol(0x7DD3FC, 0.24*glintA)
-						coreCol = AlphaCol(0xFFFFFF, 0.82*glintA)
-					}
-					const glintRot = float32(-14.0 * math.Pi / 180.0)
-					sigDrawStarGlint(pc, dotX, dotY, arm*1.3, glintRot, haloCol)
-					sigDrawStarGlint(pc, dotX, dotY, arm, glintRot, coreCol)
-				}
-			}
+	macroT := sigEaseOutCubic(clampF64(t/0.85, 0, 1))
+	macroScale := float32(0.965 + 0.035*macroT)
+	macroY := float32(5 * (1 - macroT))
+	if t > sigWrite+sigHold {
+		exitP := float32(motionEase(float32(clampF64((t-sigWrite-sigHold)/sigExit, 0, 1))))
+		macroScale *= 1 + 0.025*exitP
+		macroY -= 8 * exitP
+	}
+	reveal := float32(sigEaseOutCubic(clampF64(t/0.78, 0, 1)))
+	fontSize := min(h*0.62, w/4.9)
+	ui.Box(c).Absolute().Left(x).Top(y).Width(w).Height(h).Clip().IgnoreInput(true).Children(func() {
+		ui.Box(c).Absolute().Left(0).Top(0).Width(w).Height(h).TransformOrigin(0.5, 0.5).
+			Scale(macroScale, macroScale).Translate(0, macroY).Opacity(float32(ink * alpha)).Children(func() {
+			ui.Box(c).Absolute().Left(0).Top(0).Width(w * reveal).Height(h).Clip().Children(func() {
+				ui.Box(c).Absolute().Left(0).Top(0).Width(w).Height(h).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, AppShortName).Font(UIFont).FontSize(fontSize).FontWeight(600).FixedLineHeight(fontSize * 1.2).TextColor(Col(a.Palette.Scheme.OnSurface)).SingleLine()
+				})
+			})
 		})
+	})
+	if t > 0.66 && t < 0.96 {
+		glintA := math.Sin(math.Pi * clampF64((t-0.66)/0.30, 0, 1))
+		if glintA > 0.01 {
+			ui.Box(c).Absolute().Left(x).Top(y).Width(w).Height(h).IgnoreInput(true).Draw(func(pc *ui.Painter, r ui.Rect) {
+				arm := float32((4.6 + 2.4*glintA) * float64(min(w/signatureWidth, h/signatureHeight)))
+				haloCol := AlphaCol(0x38BDF8, 0.22*glintA)
+				coreCol := AlphaCol(0xFFFFFF, 0.72*glintA)
+				if a.Palette.Dark {
+					haloCol = AlphaCol(0x7DD3FC, 0.24*glintA)
+					coreCol = AlphaCol(0xFFFFFF, 0.82*glintA)
+				}
+				const glintRot = float32(-14.0 * math.Pi / 180.0)
+				sigDrawStarGlint(pc, r.X+r.W*0.91, r.Y+r.H*0.34, arm*1.3, glintRot, haloCol)
+				sigDrawStarGlint(pc, r.X+r.W*0.91, r.Y+r.H*0.34, arm, glintRot, coreCol)
+			})
+		}
+	}
 }
 func DebugSignature() {
-	wordmarkBuild()
-	fmt.Printf("Rossela glyphs=%d bounds=%.1fx%.1f\n", len(wordmarkContours), signatureWidth, signatureHeight)
+	fmt.Printf("N.E.K.O system-font wordmark bounds=%.1fx%.1f\n", signatureWidth, signatureHeight)
 }

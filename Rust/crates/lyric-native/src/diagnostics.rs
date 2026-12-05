@@ -68,7 +68,7 @@ fn write_bundle(directories: &[PathBuf], last_error: Option<&str>, version: &str
         }
     }
     let mut out = String::new();
-    out.push_str(&format!("DotIsle 诊断日志\n版本: {version}\n生成时间: {date} {clock}\n"));
+    out.push_str(&format!("N.E.K.O 控制中心诊断日志\n版本: {version}\n生成时间: {date} {clock}\n"));
     out.push_str(&format!("程序: {}\n", std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()));
     out.push_str(&format!("数据目录: {}\n", directories.first().and_then(|p| p.parent()).map(|p| p.display().to_string()).unwrap_or_default()));
     out.push_str(&format!("日志文件: {}\n", files.len()));

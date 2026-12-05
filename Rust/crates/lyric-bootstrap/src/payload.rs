@@ -7,19 +7,28 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const PAYLOAD_RESOURCE: &str = "DotIsle.InstallPayload.zip";
-pub const PAYLOAD_DIGEST_RESOURCE: &str = "DotIsle.InstallPayload.sha256";
-pub const LAUNCHER_PAYLOAD_RESOURCE: &str = "LyricIsland.Payload.zip";
+pub const PAYLOAD_RESOURCE: &str = "NekoControlCenter.InstallPayload.zip";
+pub const PAYLOAD_DIGEST_RESOURCE: &str = "NekoControlCenter.InstallPayload.sha256";
+pub const LAUNCHER_PAYLOAD_RESOURCE: &str = "NekoControlCenter.Payload.zip";
+pub const LEGACY_PAYLOAD_RESOURCE: &str = "DotIsle.InstallPayload.zip";
+pub const LEGACY_PAYLOAD_DIGEST_RESOURCE: &str = "DotIsle.InstallPayload.sha256";
+pub const LEGACY_LAUNCHER_PAYLOAD_RESOURCE: &str = "LyricIsland.Payload.zip";
 pub const INSTALLED_MARKER: &str = "Installed.json";
 pub const RUNTIME_INVENTORY: &str = "Assets/RuntimeFiles.json";
 
 pub fn required_runtime() -> &'static [&'static str] {
-    &["dotisle_focus.dll","dotisle_todos.dll","dotisle_music.dll","dotisle_lyrics.dll","dotisle_notifications.dll","dotisle_history.dll","dotisle_automation.dll","dotisle_devices.dll","dotisle_osd.dll","dotisle_sound.dll","dotisle_widgets.dll","dotisle_themes.dll","dotisle_glow.dll","dotisle_core.dll", "dotisle_desktop.dll", "LyricIsland.exe", "LyricIsland.Center.exe", "LyricIsland.Updater.exe", "Assets/Fonts/GoogleSansFlex-Regular.ttf", "Assets/Fonts/GoogleSansFlex-Medium.ttf", "Assets/Fonts/GoogleSansFlex-SemiBold.ttf", "Assets/Fonts/GoogleSansFlex-Bold.ttf", "Assets/Fonts/NotoSansSC.ttf", "Assets/Fonts/NotoSansJP.ttf"]
+    &["dotisle_focus.dll","dotisle_todos.dll","dotisle_music.dll","dotisle_lyrics.dll","dotisle_notifications.dll","dotisle_history.dll","dotisle_automation.dll","dotisle_devices.dll","dotisle_osd.dll","dotisle_sound.dll","dotisle_widgets.dll","dotisle_themes.dll","dotisle_glow.dll","dotisle_core.dll", "dotisle_desktop.dll", lyric_core::brand::EXE, lyric_core::brand::CENTER_EXE, lyric_core::brand::UPDATER_EXE, "Assets/Fonts/GoogleSansFlex-Regular.ttf", "Assets/Fonts/GoogleSansFlex-Medium.ttf", "Assets/Fonts/GoogleSansFlex-SemiBold.ttf", "Assets/Fonts/GoogleSansFlex-Bold.ttf", "Assets/Fonts/NotoSansSC.ttf", "Assets/Fonts/NotoSansJP.ttf"]
+}
+
+fn required_legacy_runtime() -> &'static [&'static str] {
+    &["dotisle_focus.dll","dotisle_todos.dll","dotisle_music.dll","dotisle_lyrics.dll","dotisle_notifications.dll","dotisle_history.dll","dotisle_automation.dll","dotisle_devices.dll","dotisle_osd.dll","dotisle_sound.dll","dotisle_widgets.dll","dotisle_themes.dll","dotisle_glow.dll","dotisle_core.dll", "dotisle_desktop.dll", lyric_core::brand::LEGACY_EXE, lyric_core::brand::LEGACY_CENTER_EXE, lyric_core::brand::LEGACY_UPDATER_EXE, "Assets/Fonts/GoogleSansFlex-Regular.ttf", "Assets/Fonts/GoogleSansFlex-Medium.ttf", "Assets/Fonts/GoogleSansFlex-SemiBold.ttf", "Assets/Fonts/GoogleSansFlex-Bold.ttf", "Assets/Fonts/NotoSansSC.ttf", "Assets/Fonts/NotoSansJP.ttf"]
 }
 
 pub fn read_marker(target: &Path) -> Result<Value> { paths::read_json(&target.join(INSTALLED_MARKER)) }
 
 pub fn marker_product(marker: &Value) -> &str { marker["product"].as_str().unwrap_or("") }
+
+pub fn owned_product(marker: &Value) -> bool { lyric_core::brand::is_owned_product(marker_product(marker)) }
 
 pub fn marker_version(marker: &Value) -> &str { marker["version"].as_str().unwrap_or("") }
 
@@ -31,7 +40,7 @@ pub fn marker_files(marker: &Value) -> Vec<String> {
 
 pub fn write_marker(stage: &Path, data: &Path, files: &[String]) -> Result<()> {
     paths::write_json(&stage.join(INSTALLED_MARKER), &json!({
-        "product": "DotIsle",
+        "product": lyric_core::brand::PRODUCT_ID,
         "version": VERSION,
         "dataDirectory": data.to_string_lossy(),
         "files": files,
@@ -57,13 +66,21 @@ pub fn relative_files(root: &Path) -> Result<Vec<String>> {
 }
 
 pub fn extract_payload(payload: &[u8], directory: &Path) -> Result<PathBuf> {
-    let scratch = paths::temp_unique("DotIsle.Payload");
+    let scratch = paths::temp_unique("NekoControlCenter.Payload");
     std::fs::create_dir_all(&scratch)?;
     let zip_path = scratch.join("payload.zip");
     std::fs::write(&zip_path, payload)?;
-    let result = extract_zip_file(&zip_path, directory, &format!("LyricIsland-{VERSION}"), required_runtime(), 512 * 1024 * 1024);
+    let result = extract_payload_any(&zip_path, directory);
     let _ = std::fs::remove_dir_all(&scratch);
     result
+}
+
+fn extract_payload_any(zip_path: &Path, directory: &Path) -> Result<PathBuf> {
+    let current = format!("NekoControlCenter-{}", VERSION);
+    match extract_zip_file(zip_path, directory, &current, required_runtime(), 512 * 1024 * 1024) {
+        Ok(path) => Ok(path),
+        Err(_) => extract_zip_file(zip_path, directory, &format!("LyricIsland-{}", VERSION), required_legacy_runtime(), 512 * 1024 * 1024),
+    }
 }
 
 pub fn extract_zip_file(zip_path: &Path, stage: &Path, folder: &str, required: &[&str], limit: u64) -> Result<PathBuf> {
@@ -86,7 +103,11 @@ pub(crate) fn update_path(root: &Path, name: &str) -> Result<PathBuf> {
 pub fn extract_update(zip: &Path, stage: &Path, version: &str) -> Result<PathBuf> {
     const LIMIT: u64 = 512 * 1024 * 1024;
     let mut reader = ZipReader::open(zip)?;
-    let prefix = format!("LyricIsland-{version}/");
+    let current_prefix = format!("NekoControlCenter-{version}/");
+    let legacy_prefix = format!("LyricIsland-{version}/");
+    let prefix = if reader.entries.iter().any(|entry| entry.name.starts_with(&current_prefix)) { current_prefix }
+        else if reader.entries.iter().any(|entry| entry.name.starts_with(&legacy_prefix)) { legacy_prefix }
+        else { return Err(Error("更新包目录无效".into())) };
     let mut files = std::collections::BTreeMap::new();
     let mut seen = HashSet::new();
     let mut total = 0u64;
@@ -105,13 +126,14 @@ pub fn extract_update(zip: &Path, stage: &Path, version: &str) -> Result<PathBuf
     if size > 4 * 1024 * 1024 { return Err(Error("更新清单超过大小限制".into())); }
     let inventory_bytes = reader.read(inventory_index)?;
     let inventory: Value = serde_json::from_slice(&inventory_bytes)?;
-    if inventory["schemaVersion"] != 1 || inventory["product"] != "DotIsle" || inventory["version"] != version {
+    if inventory["schemaVersion"] != 1 || !owned_product(&inventory) || inventory["version"] != version {
         return Err(Error("更新清单与目标版本不符".into()));
     }
     let declared = inventory["files"].as_object().ok_or_else(|| Error("更新清单缺少文件列表".into()))?;
     // Only the stable launch entry point is required by the transaction itself.
     // Everything else (modules, fonts and other assets) belongs to the new package.
-    if !declared.contains_key("LyricIsland.exe") || declared.len() + 1 != files.len() || declared.contains_key(RUNTIME_INVENTORY) {
+    let executable = if prefix.starts_with("NekoControlCenter-") { lyric_core::brand::EXE } else { lyric_core::brand::LEGACY_EXE };
+    if !declared.contains_key(executable) || declared.len() + 1 != files.len() || declared.contains_key(RUNTIME_INVENTORY) {
         return Err(Error("更新包文件与清单不符".into()));
     }
     for (name, hash) in declared {
@@ -230,7 +252,7 @@ pub fn extract_update_7z(archive: &Path, stage: &Path, version: &str) -> Result<
     }
     let inventory: Value = serde_json::from_slice(&inventory_bytes)?;
     if inventory["schemaVersion"] != 1
-        || inventory["product"] != "DotIsle"
+        || !owned_product(&inventory)
         || inventory["version"] != version
     {
         let _ = std::fs::remove_dir_all(&temp);
@@ -243,7 +265,7 @@ pub fn extract_update_7z(archive: &Path, stage: &Path, version: &str) -> Result<
     collect_files(&payload, &payload, &mut actual)?;
     actual.remove(RUNTIME_INVENTORY);
     if declared.len() != actual.len()
-        || !declared.contains_key("LyricIsland.exe")
+        || (!declared.contains_key(lyric_core::brand::EXE) && !declared.contains_key(lyric_core::brand::LEGACY_EXE))
         || declared.contains_key(RUNTIME_INVENTORY)
     {
         let _ = std::fs::remove_dir_all(&temp);
@@ -324,16 +346,25 @@ pub fn extract_reader(reader: &mut ZipReader, stage: &Path, folder: &str, requir
 }
 
 pub fn launcher_payload() -> Result<Vec<u8>> {
-    win::resource(LAUNCHER_PAYLOAD_RESOURCE).map_err(|_| Error("启动组件缺失。".into()))
+    win::resource(LAUNCHER_PAYLOAD_RESOURCE)
+        .or_else(|_| win::resource(LEGACY_LAUNCHER_PAYLOAD_RESOURCE))
+        .map_err(|_| Error("启动组件缺失。".into()))
 }
 
 pub fn install_payload() -> Result<Vec<u8>> {
-    win::resource(PAYLOAD_RESOURCE).map_err(|_| Error("安装组件缺失".into()))
+    win::resource(PAYLOAD_RESOURCE)
+        .or_else(|_| win::resource(LEGACY_PAYLOAD_RESOURCE))
+        .map_err(|_| Error("安装组件缺失".into()))
 }
 
 pub fn verified_install_payload() -> Result<Vec<u8>> {
-    let bytes = install_payload()?;
-    let digest = win::resource(PAYLOAD_DIGEST_RESOURCE).map_err(|_| Error("安装组件校验失败".into()))?;
+    let (bytes, digest) = match win::resource(PAYLOAD_RESOURCE) {
+        Ok(bytes) => (bytes, win::resource(PAYLOAD_DIGEST_RESOURCE).map_err(|_| Error("安装组件校验失败".into()))?),
+        Err(_) => (
+            win::resource(LEGACY_PAYLOAD_RESOURCE).map_err(|_| Error("安装组件缺失".into()))?,
+            win::resource(LEGACY_PAYLOAD_DIGEST_RESOURCE).map_err(|_| Error("安装组件校验失败".into()))?,
+        ),
+    };
     let expected = String::from_utf8_lossy(&digest).trim().to_ascii_lowercase();
     if expected.is_empty() || sha256_bytes(&bytes) != expected { return Err(Error("安装组件校验失败".into())); }
     Ok(bytes)
@@ -372,9 +403,9 @@ mod tests {
         let root = scratch("traversal");
         let zip = root.join("evil.zip");
         let mut writer = ZipWriter::create(&zip).unwrap();
-        writer.add_bytes("LyricIsland-9.9/../escape", b"bad").unwrap();
+        writer.add_bytes("NekoControlCenter-9.9/../escape", b"bad").unwrap();
         writer.finish().unwrap();
-        let outcome = extract_zip_file(&zip, &root.join("stage"), "LyricIsland-9.9", &[], 1024);
+        let outcome = extract_zip_file(&zip, &root.join("stage"), "NekoControlCenter-9.9", &[], 1024);
         assert!(outcome.is_err());
         assert!(!root.join("escape").exists());
         std::fs::remove_dir_all(root).unwrap();
@@ -385,9 +416,9 @@ mod tests {
         let root = scratch("required");
         let zip = root.join("bundle.zip");
         let mut writer = ZipWriter::create(&zip).unwrap();
-        writer.add_bytes(&format!("LyricIsland-{VERSION}/LyricIsland.exe"), b"x").unwrap();
+        writer.add_bytes(&format!("NekoControlCenter-{VERSION}/NekoControlCenter.exe"), b"x").unwrap();
         writer.finish().unwrap();
-        let outcome = extract_zip_file(&zip, &root.join("stage"), &format!("LyricIsland-{VERSION}"), required_runtime(), 4096);
+        let outcome = extract_zip_file(&zip, &root.join("stage"), &format!("NekoControlCenter-{VERSION}"), required_runtime(), 4096);
         assert!(outcome.unwrap_err().to_string().contains("缺少必要文件"));
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -401,7 +432,7 @@ mod tests {
         let stage = root.join("stage");
         let result = extract_update_7z(Path::new(&archive), &stage, &version);
         assert!(result.is_ok(), "{result:?}");
-        assert!(stage.join("LyricIsland.exe").is_file());
+        assert!(stage.join("NekoControlCenter.exe").is_file());
         assert!(stage.join(RUNTIME_INVENTORY).is_file());
         std::fs::remove_dir_all(root).unwrap();
     }

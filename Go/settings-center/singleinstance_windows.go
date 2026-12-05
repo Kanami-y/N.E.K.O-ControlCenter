@@ -9,17 +9,38 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+var singleInstanceHandles []windows.Handle
+
 func acquireSingleInstance(data string) bool {
-	name := "Local.DotIsle.Center." + sanitizeMutexKey(data)
-	p, err := windows.UTF16PtrFromString(name)
-	if err != nil {
-		return true // unusable name: run without the guard rather than not at all
+	key := sanitizeMutexKey(data)
+	for _, name := range []string{
+		`Local\NekoControlCenter.Center.` + key,
+		"Local.DotIsle.Center." + key,
+	} {
+		p, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			releaseSingleInstance()
+			return true // unusable name: run without the guard rather than not at all
+		}
+		h, err := windows.CreateMutex(nil, false, p)
+		if err == nil {
+			singleInstanceHandles = append(singleInstanceHandles, h)
+			continue
+		}
+		if err == windows.ERROR_ALREADY_EXISTS {
+			windows.CloseHandle(h)
+		}
+		releaseSingleInstance()
+		return false
 	}
-	_, err = windows.CreateMutex(nil, false, p)
-	if err == nil {
-		return true
+	return true
+}
+
+func releaseSingleInstance() {
+	for _, h := range singleInstanceHandles {
+		windows.CloseHandle(h)
 	}
-	return err != windows.ERROR_ALREADY_EXISTS
+	singleInstanceHandles = nil
 }
 
 func sanitizeMutexKey(data string) string {
@@ -43,39 +64,51 @@ func centerShowEvent(data string) string {
 	return "Local.DotIsle.Center.Show." + sanitizeMutexKey(data)
 }
 
+func centerShowEvents(data string) []string {
+	key := sanitizeMutexKey(data)
+	return []string{
+		`Local\NekoControlCenter.Center.Show.` + key,
+		"Local.DotIsle.Center.Show." + key,
+	}
+}
+
 func signalCenterShow(data string) {
-	p, err := windows.UTF16PtrFromString(centerShowEvent(data))
-	if err != nil {
-		return
+	for _, name := range centerShowEvents(data) {
+		p, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			continue
+		}
+		h, err := windows.CreateEvent(nil, 0, 0, p)
+		// ERROR_ALREADY_EXISTS is the normal case: the resident center created the
+		// event first, and CreateEvent still returns a usable handle to it.
+		if err != nil && err != windows.ERROR_ALREADY_EXISTS {
+			continue
+		}
+		_ = windows.SetEvent(h)
+		windows.CloseHandle(h)
 	}
-	h, err := windows.CreateEvent(nil, 0, 0, p)
-	// ERROR_ALREADY_EXISTS is the normal case: the resident center created the
-	// event first, and CreateEvent still returns a usable handle to it.
-	if err != nil && err != windows.ERROR_ALREADY_EXISTS {
-		return
-	}
-	defer windows.CloseHandle(h)
-	_ = windows.SetEvent(h)
 }
 
 // watchCenterShow raises the window whenever another launch targets this data dir.
 func watchCenterShow(data string, show func()) {
-	p, err := windows.UTF16PtrFromString(centerShowEvent(data))
-	if err != nil {
-		return
-	}
-	h, err := windows.CreateEvent(nil, 0, 0, p)
-	if err != nil && err != windows.ERROR_ALREADY_EXISTS {
-		return
-	}
-	go func() {
-		defer windows.CloseHandle(h)
-		for {
-			event, err := windows.WaitForSingleObject(h, windows.INFINITE)
-			if err != nil || event != uint32(windows.WAIT_OBJECT_0) {
-				return
-			}
-			show()
+	for _, name := range centerShowEvents(data) {
+		p, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			continue
 		}
-	}()
+		h, err := windows.CreateEvent(nil, 0, 0, p)
+		if err != nil && err != windows.ERROR_ALREADY_EXISTS {
+			continue
+		}
+		go func(handle windows.Handle) {
+			defer windows.CloseHandle(handle)
+			for {
+				event, err := windows.WaitForSingleObject(handle, windows.INFINITE)
+				if err != nil || event != uint32(windows.WAIT_OBJECT_0) {
+					return
+				}
+				show()
+			}
+		}(h)
+	}
 }

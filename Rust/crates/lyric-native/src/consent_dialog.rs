@@ -5,7 +5,7 @@ pub fn show(text:&str)->bool{unsafe{
  fn dword(b:&mut Vec<u8>,v:u32){b.extend(v.to_le_bytes())}
  fn wide(b:&mut Vec<u8>,s:&str){for c in s.encode_utf16().chain(Some(0)){word(b,c)}}
  fn control(b:&mut Vec<u8>,style:u32,rect:[u16;4],id:u16,class:u16,title:&str){while b.len()%4!=0{b.push(0)}dword(b,style);dword(b,0);for v in rect{word(b,v)}word(b,id);word(b,0xffff);word(b,class);wide(b,title);word(b,0)}
- let mut b=Vec::new();dword(&mut b,0x80c808c0);dword(&mut b,0);word(&mut b,4);for v in [0,0,450,280,0,0]{word(&mut b,v)}wide(&mut b,"点屿 · 使用声明与免责条款");word(&mut b,10);wide(&mut b,"Microsoft YaHei UI");
+ let mut b=Vec::new();dword(&mut b,0x80c808c0);dword(&mut b,0);word(&mut b,4);for v in [0,0,450,280,0,0]{word(&mut b,v)}wide(&mut b,"N.E.K.O 控制中心 · 使用声明与免责条款");word(&mut b,10);wide(&mut b,"Microsoft YaHei UI");
  control(&mut b,0x50a10844,[10,10,430,218],1001,0x81,"");control(&mut b,0x50000000,[10,234,430,12],1002,0x82,"请阅读全文，滚动至文末后才能同意。");control(&mut b,0x58010000,[210,252,110,18],6,0x80,"同意并继续");control(&mut b,0x50010001,[330,252,110,18],7,0x80,"不同意并退出");
  unsafe extern "system" fn callback(hwnd:HWND,msg:u32,wp:WPARAM,lp:LPARAM)->isize{match msg{
   WM_INITDIALOG=>{let _=SetDlgItemTextW(hwnd,1001,PCWSTR(lp.0 as *const u16));let _=SetFocus(GetDlgItem(Some(hwnd),7).ok());let _=SetTimer(Some(hwnd),1,120,None);0},

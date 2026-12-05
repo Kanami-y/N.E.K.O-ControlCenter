@@ -115,7 +115,7 @@ impl Hub{
  }
  pub fn panel(&self)->crate::activities::Panel{
   let phase=self.phase();let version=self.state["version"].as_str().or_else(||self.release["version"].as_str()).unwrap_or("");
-  let(label,action)=match phase{"available"=>("发现新版本","查看更新"),"checking"=>("正在检查更新",""),"downloading"=>("正在下载更新","取消下载"),"switching"=>("正在切换更新源","取消下载"),"verifying"=>("正在校验更新包","取消"),"ready"=>("更新已就绪","重启并安装"),"applying"=>("正在安装更新",""),"restarting"=>("正在重启点屿",""),"failed"=>("更新未完成","重新检查"),"completed"=>("更新完成","关闭"),_=>("软件更新","")};
+  let(label,action)=match phase{"available"=>("发现新版本","查看更新"),"checking"=>("正在检查更新",""),"downloading"=>("正在下载更新","取消下载"),"switching"=>("正在切换更新源","取消下载"),"verifying"=>("正在校验更新包","取消"),"ready"=>("更新已就绪","重启并安装"),"applying"=>("正在安装更新",""),"restarting"=>("正在重启N.E.K.O 控制中心",""),"failed"=>("更新未完成","重新检查"),"completed"=>("更新完成","关闭"),_=>("软件更新","")};
   let percent=self.state["percent"].as_u64();
   // Determinate only when both byte counters exist; verifying/switching/applying are genuinely
   // unknown-length stages and must animate instead of inventing a percentage.

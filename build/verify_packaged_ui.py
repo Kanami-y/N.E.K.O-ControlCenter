@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import uuid
+from branding import CENTER_NAMES, require_file
 
 def main():
     ap=argparse.ArgumentParser()
@@ -16,11 +17,12 @@ def main():
     if any((runtime/name).exists() for name in ('LyricIsland.Settings.exe','dotisle_settings.dll')):
         raise RuntimeError('Legacy settings must not ship in the unified runtime')
     environment=dict(os.environ, LYRICISLAND_TEST_PIPE='LyricIsland.Settings.test.ci.'+uuid.uuid4().hex)
+    center=require_file(runtime,CENTER_NAMES,'packaged Go control center')
     for name in ('DOTISLE_MODULE_DIR','DOTISLE_DESKTOP_DLL'):
         environment.pop(name,None)
     destination=output/'center';destination.mkdir(exist_ok=True)
     with (destination/'process.log').open('wb') as log:
-        subprocess.run([str(runtime/'LyricIsland.Center.exe'),'--verify',str(destination)],cwd=runtime,env=environment,
+        subprocess.run([str(center),'--verify',str(destination)],cwd=runtime,env=environment,
             stdout=log,stderr=log,timeout=1200,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
     for relative in ('report.json','control-center/report.json','desktop/report.json'):
         report=json.loads((destination/relative).read_text(encoding='utf-8-sig'))

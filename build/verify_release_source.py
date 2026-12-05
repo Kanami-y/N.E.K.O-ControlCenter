@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import tomllib
+from branding import PRODUCT, find_release_notes
 
 
 def verify(root, version):
@@ -27,7 +28,7 @@ def verify(root, version):
         if locked.get(name, {}).get('version') != expected:
             errors.append(f'Workspace lock version differs: {name}')
     installer = (root / 'build/installer.iss').read_text(encoding='utf-8')
-    if f'#define AppVersion "{version}"' not in installer or 'AppPublisher=Heiamer' not in installer:
+    if f'#define AppVersion "{version}"' not in installer or 'AppPublisher=N.E.K.O contributors' not in installer:
         errors.append('Installer author or default version differs')
     manifest = json.loads((root / 'Assets/UpdateManifest.json').read_text(encoding='utf-8'))
     if '-rc' in version:
@@ -41,7 +42,7 @@ def verify(root, version):
             errors.append('Stable update manifest is newer than the RC base version')
     elif manifest['tag_name'] != f'v{version}':
         errors.append('Update manifest version differs')
-    if not (root / f'release-notes/DotIsle-{version}-Notes.md').is_file():
+    if find_release_notes(root, version) is None:
         errors.append('Release notes are missing')
     policy = json.loads((root / 'build/source-policy.json').read_text(encoding='utf-8'))
     for removed in policy['removedCoreModules']:

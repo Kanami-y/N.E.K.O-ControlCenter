@@ -39,7 +39,7 @@ fn open_device(
 ) -> Result<(wgpu::Adapter, wgpu::Device, wgpu::Queue), String> {
     let started = std::time::Instant::now();
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("DotIsle Hybrid"),
+        label: Some("N.E.K.O Hybrid"),
         required_limits: wgpu::Limits {
             max_non_sampler_bindings: 4096,
             ..Default::default()
@@ -74,7 +74,7 @@ fn texture(
     format: wgpu::TextureFormat,
 ) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("DotIsle hybrid alpha plane"),
+        label: Some("N.E.K.O hybrid alpha plane"),
         size: wgpu::Extent3d {
             width,
             height,
@@ -112,7 +112,7 @@ fn read_texture(
     let h = texture.height();
     let row = (w * 4).div_ceil(256) * 256;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("DotIsle readback"),
+        label: Some("N.E.K.O readback"),
         size: row as u64 * h as u64,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,

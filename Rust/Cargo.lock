@@ -59,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "allegro"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "base64",
  "dotisle-domain",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-automation"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-desktop"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "allegro",
  "base64",
@@ -614,7 +614,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-devices"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-domain"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "lyric-backend",
@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-focus"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-glow"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-history"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-lyrics"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "base64",
  "cc",
@@ -688,14 +688,14 @@ dependencies = [
 
 [[package]]
 name = "dotisle-module-api"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "dotisle-module-storage"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "serde_json",
  "windows 0.62.2",
@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-music"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "aes",
  "base64",
@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-notifications"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-osd"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -748,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-render"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "dotisle-scene",
  "fontique",
@@ -762,7 +762,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-scene"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "glifo",
  "vello_common",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-sound"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-domain",
  "dotisle-module-api",
@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-themes"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-todos"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-module-storage",
@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "dotisle-widgets"
-version = "1.0.0"
+version = "5.4.0"
 dependencies = [
  "dotisle-domain",
  "dotisle-module-api",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "lyric-archive"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "flate2",
  "sha2",
@@ -1604,7 +1604,7 @@ dependencies = [
 
 [[package]]
 name = "lyric-backend"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "aes",
  "base64",
@@ -1623,7 +1623,7 @@ dependencies = [
 
 [[package]]
 name = "lyric-bootstrap"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "dotisle-module-api",
  "dotisle-render",
@@ -1631,6 +1631,7 @@ dependencies = [
  "flate2",
  "image",
  "lyric-archive",
+ "lyric-core",
  "regex",
  "serde",
  "serde_json",
@@ -1641,7 +1642,7 @@ dependencies = [
 
 [[package]]
 name = "lyric-core"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "regex",
  "serde",
@@ -1652,7 +1653,7 @@ dependencies = [
 
 [[package]]
 name = "lyric-native"
-version = "5.3.2"
+version = "5.4.0"
 dependencies = [
  "base64",
  "chrono",

@@ -1,5 +1,5 @@
 //! Read geometry facts from the installed client package, never a version list.
-//! Client assets are inspected locally and are never copied into DotIsle.
+//! Client assets are inspected locally and are never copied into N.E.K.O.
 use std::{collections::BTreeMap,path::{Path,PathBuf},sync::Mutex,time::SystemTime};
 use lyric_archive::ZipReader;
 #[derive(Clone,Debug,serde::Serialize)]pub(super)struct Legacy{footer:f64,top:f64,padding:f64,track:f64,half:f64,wide_half:f64,breakpoint:f64}

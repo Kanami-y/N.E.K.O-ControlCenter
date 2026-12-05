@@ -35,7 +35,9 @@ def verify(directory, version, source_commit, manifest_sha256):
     require(re.fullmatch(r'\d+\.\d+\.\d+(?:-rc[1-9]\d*)?', version), 'Invalid version')
     require(re.fullmatch(r'[0-9a-f]{40}', source_commit), 'Expected a full source commit')
     require(re.fullmatch(r'[0-9a-f]{64}', manifest_sha256), 'Invalid manifest digest')
-    prefix = f'DotIsle-{version}'
+    new_prefix = f'NekoControlCenter-{version}'
+    old_prefix = f'DotIsle-{version}'
+    prefix = new_prefix if (directory / f'{new_prefix}-SHA256.txt').is_file() else old_prefix
     manifest = directory / f'{prefix}-SHA256.txt'
     require(digest(manifest) == manifest_sha256, 'Checksum manifest changed after local verification')
     entries = {}
@@ -47,7 +49,14 @@ def verify(directory, version, source_commit, manifest_sha256):
         require((directory / name).is_file() and digest(directory / name) == expected.lower(), f'Asset checksum mismatch: {name}')
         entries[name] = expected.lower()
     required = {f'{prefix}-{suffix}' for suffix in ('Setup.exe', 'Portable.7z', 'Source.zip', 'Validation.zip', 'Notes.md', 'Verification.json')}
-    required.update({f'LyricIsland-{version}-{suffix}' for suffix in ('Portable.zip', 'SHA256.txt', 'Modules.json')})
+    ota_prefix = new_prefix if prefix == new_prefix else f'LyricIsland-{version}'
+    modules_name = f'{new_prefix}-Modules.json'
+    if not (directory / modules_name).is_file():
+        modules_name = f'LyricIsland-{version}-Modules.json'
+    required.update({f'{ota_prefix}-{suffix}' for suffix in ('Portable.zip', 'SHA256.txt')})
+    required.add(modules_name)
+    # The new-brand OTA checksum is also the release-wide manifest; it cannot hash itself.
+    required.discard(manifest.name)
     require(required <= entries.keys(), f'Missing required assets: {sorted(required - entries.keys())}')
     require({p.name for p in directory.iterdir()} == set(entries) | {manifest.name}, 'Unexpected or unlisted release assets')
     evidence = json.loads((directory / f'{prefix}-Verification.json').read_text(encoding='utf-8-sig'))
@@ -62,14 +71,14 @@ def verify(directory, version, source_commit, manifest_sha256):
             require(report.get('success') is True, f'Acceptance failed: {relative}')
     with zipfile.ZipFile(directory / f'{prefix}-Source.zip') as archive:
         require(archive.comment.decode('ascii') == source_commit, 'Source archive does not match the verified commit')
-    legacy = f'LyricIsland-{version}'
+    ota_root = ota_prefix
     portable = directory / f'{prefix}-Portable.7z'
     require_smaller(portable, directory / f'{prefix}-Setup.exe')
-    with zipfile.ZipFile(directory / f'{legacy}-Portable.zip') as archive:
+    with zipfile.ZipFile(directory / f'{ota_root}-Portable.zip') as archive:
         runtime_files = {}
         for item in archive.infolist():
             parts = item.filename.split('/')
-            require(len(parts) > 1 and parts[0] == legacy and
+            require(len(parts) > 1 and parts[0] == ota_root and
                     all(part not in ('', '.', '..', 'Data') and ':' not in part and chr(92) not in part for part in parts),
                     'Unsafe OTA runtime path')
             relative = '/'.join(parts[1:])
@@ -81,10 +90,12 @@ def verify(directory, version, source_commit, manifest_sha256):
                    if '/' not in name and Path(name).suffix.lower() in ('.exe', '.dll')}
         require(runtime and runtime == evidence.get('runtimeSha256'), 'Portable runtime differs from the locally accepted binaries')
         require(sum(name.startswith('dotisle_') and name.endswith('.dll') for name in runtime) == 15, 'Expected 15 service DLLs')
-        require({'LyricIsland.exe', 'LyricIsland.Center.exe', 'LyricIsland.Updater.exe'} <= runtime.keys(), 'Missing a runtime executable')
+        new_executables = {'NekoControlCenter.exe', 'NekoControlCenter.Center.exe', 'NekoControlCenter.Updater.exe'}
+        old_executables = {'LyricIsland.exe', 'LyricIsland.Center.exe', 'LyricIsland.Updater.exe'}
+        require(new_executables <= runtime.keys() or old_executables <= runtime.keys(), 'Missing a runtime executable')
         require('dotisle_desktop.dll' in runtime, 'Missing embedded desktop renderer')
         require('dotisle_settings.dll' not in runtime and 'LyricIsland.Settings.exe' not in runtime, 'Legacy settings leaked into the unified runtime')
-    index = json.loads((directory / f'LyricIsland-{version}-Modules.json').read_text(encoding='utf-8-sig'))
+    index = json.loads((directory / modules_name).read_text(encoding='utf-8-sig'))
     require(index.get('version') == version and index.get('runtimeVersion') == version, 'Module index version mismatch')
     require(index.get('packages'), 'Empty module index')
     for package in index['packages']:

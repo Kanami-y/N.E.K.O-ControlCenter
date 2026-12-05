@@ -1269,7 +1269,7 @@ impl Renderer {
                 } else if !s.resident.cpu.is_empty() && !s.resident.memory.is_empty() {
                     format!("CPU {} · 内存 {}", s.resident.cpu, s.resident.memory)
                 } else {
-                    "点屿常驻 · 点击展开面板".into()
+                    "N.E.K.O 控制中心常驻 · 点击展开面板".into()
                 };
                 let top_line = self.elided_line(&top_raw, tw, 12.0, 600);
                 let bot_line = self.elided_line(&sub_raw, tw, 10.0, 400);
@@ -1411,7 +1411,7 @@ impl Renderer {
         } else if !s.title.is_empty() {
             s.title
         } else {
-            "点屿音乐"
+            "N.E.K.O 控制中心音乐"
         };
         let sub_owned: String;
         let sub_raw: &str = if has_real_lyric && !s.compact_secondary.trim().is_empty() && s.compact_secondary.trim() != main_raw.trim() {
@@ -3970,7 +3970,7 @@ impl Renderer {
     }
     pub unsafe fn verify_font(&mut self) -> Result<serde_json::Value> {
         let samples = [
-            "晚风轻轻，音乐刚好 DotIsle 0123456789 译",
+            "晚风轻轻，音乐刚好 N.E.K.O 0123456789 译",
             "景色は移ろい瞬く間に変わる",
             "ひらがな カタカナ 日本語 한국어",
         ];

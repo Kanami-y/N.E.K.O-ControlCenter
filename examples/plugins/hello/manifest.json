@@ -16,7 +16,7 @@
       {"kind": "progress", "bind": "progress", "label": "这一分钟"}
     ],
     "desktop": [
-      {"kind": "text", "text": "你好，点屿"},
+       {"kind": "text", "text": "你好，N.E.K.O"},
       {"kind": "metric", "bind": "counter", "label": "已运行秒数"},
       {"kind": "progress", "bind": "progress", "label": "这一分钟"}
     ]

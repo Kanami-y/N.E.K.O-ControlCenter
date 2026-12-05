@@ -158,7 +158,7 @@ impl Status {
                 "permission",
                 "未获 Windows 通知访问权限，请检查 Windows 隐私设置中的通知访问",
             ),
-            Self::Unavailable => ("unavailable", "Windows 系统通知暂不可读，点屿会自动重试"),
+            Self::Unavailable => ("unavailable", "Windows 系统通知暂不可读，N.E.K.O 控制中心会自动重试"),
         };
         json!({"access":access,"message":message,"source":"winrt"})
     }

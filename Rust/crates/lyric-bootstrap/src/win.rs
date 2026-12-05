@@ -66,7 +66,7 @@ pub fn pipe_request(pipe: &str, request: &Value, timeout: Duration) -> Result<Va
         match std::fs::OpenOptions::new().read(true).write(true).open(&path) {
             Ok(file) => break file,
             Err(error) => {
-                if Instant::now() >= deadline { return Err(Error(format!("无法连接点屿（{error}）"))); }
+                if Instant::now() >= deadline { return Err(Error(format!("无法连接N.E.K.O 控制中心（{error}）"))); }
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
@@ -78,7 +78,7 @@ pub fn pipe_request(pipe: &str, request: &Value, timeout: Duration) -> Result<Va
     let mut reader = BufReader::new(&file);
     let mut line = String::new();
     let read = reader.read_line(&mut line)?;
-    if read == 0 { return Err(Error("点屿未返回结果".into())); }
+    if read == 0 { return Err(Error("N.E.K.O 控制中心未返回结果".into())); }
     Ok(serde_json::from_str(&line)?)
 }
 

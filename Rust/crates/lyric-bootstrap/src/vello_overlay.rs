@@ -214,7 +214,7 @@ fn register_class() {
     static REGISTER: std::sync::Once = std::sync::Once::new();
     REGISTER.call_once(|| unsafe {
         let instance = match GetModuleHandleW(None) { Ok(module) => module, Err(_) => return };
-        let class = WNDCLASSW { lpfnWndProc: Some(overlay_proc), hInstance: instance.into(), lpszClassName: w!("DotIsleUpdateSurface"), ..Default::default() };
+        let class = WNDCLASSW { lpfnWndProc: Some(overlay_proc), hInstance: instance.into(), lpszClassName: w!("NekoControlCenterUpdateSurface"), ..Default::default() };
         let _ = RegisterClassW(&class);
     });
 }
@@ -224,8 +224,8 @@ unsafe fn create_window(look: &Look) -> std::result::Result<HWND, String> {
     let (width, height) = look.device_size();
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST,
-        w!("DotIsleUpdateSurface"),
-        w!("DotIsle · Update"),
+        w!("NekoControlCenterUpdateSurface"),
+        w!("N.E.K.O · Update"),
         WS_POPUP,
         look.window.left, look.window.top, width, height,
         None, None, Some(instance.into()), None,
@@ -240,7 +240,7 @@ fn compose(scene: &mut Scene, text: &mut Text, look: &Look, state: &OverlayState
     let (card_x, card_y, card_w, card_h) = look.card;
     let phase = state.phase.as_str();
     let (title, subtitle, progress) = match phase {
-        "restarting" => (format!("正在重启点屿 v{version}"), "正在启动新版并确认…".to_owned(), -1.),
+        "restarting" => (format!("正在重启N.E.K.O 控制中心 v{version}"), "正在启动新版并确认…".to_owned(), -1.),
         "completed" => (format!("更新完成 v{version}"), if state.message.is_empty() { "新版已启动，设置已保留。".to_owned() } else { state.message.clone() }, 1.),
         "failed" => ("更新未完成".to_owned(), if state.message.is_empty() { "正在恢复原版本…".to_owned() } else { state.message.clone() }, -1.),
         _ => (format!("正在安装更新 v{version}"), if state.message.is_empty() { "正在保存数据并安装，请勿关闭…".to_owned() } else { state.message.clone() }, -1.),
@@ -450,7 +450,7 @@ pub fn demo(target: &Path, data: &Path, version: &str) -> Result<Value> {
     Ok(overlay.info.clone())
 }
 
-/// Entry point for `LyricIsland.Updater.exe --overlay-preview|--overlay-demo <out> [target] [data] [version]`.
+/// Entry point for `NekoControlCenter.Updater.exe --overlay-preview|--overlay-demo <out> [target] [data] [version]`.
 pub fn cli(args: &[String]) -> Option<i32> {
     let mode = args.first().map(String::as_str)?;
     if mode != "--overlay-preview" && mode != "--overlay-demo" { return None; }

@@ -10,8 +10,8 @@ impl Overlay{
   let dpi=GetDpiForWindow(anchor).max(96)as f32;let scale=dpi as f64/96.;let width=(272.*scale).round()as i32;let height=(80.*scale).round()as i32;
   let mut info=MONITORINFO{cbSize:std::mem::size_of::<MONITORINFO>()as u32,..Default::default()};GetMonitorInfoW(MonitorFromWindow(anchor,MONITOR_DEFAULTTONEAREST),&mut info).ok()?;
   let work=info.rcWork;let x=work.left+(work.right-work.left-width)/2;let y=work.bottom-height-(40.*scale).round()as i32;
-  if self.hwnd==HWND::default(){let instance=GetModuleHandleW(None)?;let class=w!("DotIsle.BottomOSD.v201");let wc=WNDCLASSW{lpfnWndProc:Some(proc),hInstance:instance.into(),lpszClassName:class,..Default::default()};RegisterClassW(&wc);
-   self.hwnd=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_NOREDIRECTIONBITMAP|WS_EX_TRANSPARENT,class,w!("点屿 · 系统状态"),WS_POPUP,x,y,width,height,None,None,Some(instance.into()),None)?;
+   if self.hwnd==HWND::default(){let instance=GetModuleHandleW(None)?;let class=w!("NekoControlCenter.BottomOSD.v201");let wc=WNDCLASSW{lpfnWndProc:Some(proc),hInstance:instance.into(),lpszClassName:class,..Default::default()};RegisterClassW(&wc);
+   self.hwnd=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_NOREDIRECTIONBITMAP|WS_EX_TRANSPARENT,class,w!("N.E.K.O 控制中心 · 系统状态"),WS_POPUP,x,y,width,height,None,None,Some(instance.into()),None)?;
   }
   SetWindowPos(self.hwnd,Some(HWND_TOPMOST),x,y,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW)?;
   if !self.renderer.as_ref().is_some_and(|r|r.width==width as u32&&r.height==height as u32&&(r.dpi-dpi).abs()<0.01){self.renderer=None;self.renderer=Some(Renderer::new(self.hwnd,width as u32,height as u32,dpi,font)?);if let Some(renderer)=&mut self.renderer{renderer.set_material_theme(&self.theme)?;}}

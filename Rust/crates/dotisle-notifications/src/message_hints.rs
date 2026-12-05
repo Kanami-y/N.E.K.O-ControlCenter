@@ -58,7 +58,7 @@ impl Shell {
     pub fn new()->Option<Self> { unsafe {
         use windows::{core::w,Win32::UI::WindowsAndMessaging::*};
         // STATIC is a system class: no process-global WNDCLASS lifetime to race.
-        let window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,w!("STATIC"),w!("DotIsle.MessageSignal"),WS_POPUP,0,0,0,0,None,None,None,None).ok()?;
+        let window=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,w!("STATIC"),w!("NekoControlCenter.MessageSignal"),WS_POPUP,0,0,0,0,None,None,None,None).ok()?;
         let message=RegisterWindowMessageW(w!("SHELLHOOK"));
         if message==0||!RegisterShellHookWindow(window).as_bool(){let _=DestroyWindow(window);return None}
         Some(Self{window,message})

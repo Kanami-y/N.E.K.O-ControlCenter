@@ -122,7 +122,7 @@ func (a *App) saveCityPrompt() {
 		return
 	}
 	if a.Win == nil || !a.Connected {
-		draft.error = "暂未连接到点屿，请连接后重试。"
+		draft.error = "暂未连接到 N.E.K.O，请连接后重试。"
 		return
 	}
 	draft.saving, draft.sent, draft.error = true, city, ""

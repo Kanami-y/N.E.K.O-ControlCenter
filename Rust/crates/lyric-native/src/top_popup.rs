@@ -142,7 +142,7 @@ impl Overlay {
 
         if self.hwnd == HWND::default() {
             let instance = GetModuleHandleW(None)?;
-            let class = w!("DotIsle.TopPopup.v512");
+             let class = w!("NekoControlCenter.TopPopup.v512");
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(proc),
                 hInstance: instance.into(),
@@ -154,7 +154,7 @@ impl Overlay {
             self.hwnd = CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT,
                 class,
-                w!("点屿 · 顶部弹窗"),
+                w!("N.E.K.O 控制中心 · 顶部弹窗"),
                 WS_POPUP,
                 x,
                 y,

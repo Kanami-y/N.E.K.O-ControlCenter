@@ -2,9 +2,21 @@
 use std::{sync::{Arc,atomic::{AtomicBool,Ordering}},time::{Instant,Duration},ffi::{c_char,CStr}};
 use windows::{core::PCWSTR,Win32::{Foundation::{HANDLE,CloseHandle,GetLastError,ERROR_PIPE_CONNECTED},System::{Pipes::*,Com::CoTaskMemFree},Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE,PIPE_ACCESS_DUPLEX,FlushFileBuffers,ReadFile,WriteFile}}};
 pub type GuiCallback=unsafe extern "C" fn(*const c_char)->*mut c_char;
-pub struct Server {closed:Arc<AtomicBool>,finished:Arc<AtomicBool>}
+struct SingleServer {closed:Arc<AtomicBool>,finished:Arc<AtomicBool>}
+pub struct Server { workers: Vec<SingleServer> }
 impl Server{
-    pub fn new(name:&str,callback:GuiCallback)->Self{
+    pub fn new(name:&str,callback:GuiCallback)->Self{Self{workers:vec![SingleServer::new(name,callback)]}}
+    /// Serve the current settings pipe and, for compatibility, the legacy pipe.
+    pub fn new_compat(name:&str,callback:GuiCallback)->Self{
+        let mut workers=vec![SingleServer::new(name,callback)];
+        if name==lyric_core::brand::SETTINGS_PIPE { workers.push(SingleServer::new(lyric_core::brand::LEGACY_SETTINGS_PIPE,callback)); }
+        Self{workers}
+    }
+    pub fn close(&self){for worker in &self.workers{worker.close()}}
+    pub fn finished(&self)->bool{self.workers.iter().all(SingleServer::finished)}
+}
+impl SingleServer{
+    fn new(name:&str,callback:GuiCallback)->Self{
         let name=format!("\\\\.\\pipe\\{name}").encode_utf16().chain(Some(0)).collect::<Vec<_>>();let closed=Arc::new(AtomicBool::new(false));let worker_closed=closed.clone();
         let finished=Arc::new(AtomicBool::new(false));let done=finished.clone();
         std::thread::spawn(move||unsafe{
@@ -82,10 +94,10 @@ impl Server{
             done.store(true,Ordering::Release);
         });Self{closed,finished}
     }
-    pub fn close(&self){self.closed.store(true,Ordering::Release)}
-    pub fn finished(&self)->bool{self.finished.load(Ordering::Acquire)}
+    fn close(&self){self.closed.store(true,Ordering::Release)}
+    fn finished(&self)->bool{self.finished.load(Ordering::Acquire)}
 }
-impl Drop for Server{fn drop(&mut self){self.close()}}
+impl Drop for SingleServer{fn drop(&mut self){self.close()}}
 /// Record why a connection was abandoned, then report it as no response.
 fn dropped(reason:&str)->Option<()>{
     crate::io::log(&crate::io::data_directory().join("Logs"),"IPC_DROP",&format!("settings pipe connection dropped: {reason}"));
@@ -141,4 +153,3 @@ unsafe fn same_user(pipe:HANDLE)->bool{
         server.close();
     }
 }
-

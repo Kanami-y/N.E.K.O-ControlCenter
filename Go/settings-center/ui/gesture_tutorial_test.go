@@ -39,7 +39,7 @@ func TestGestureTutorialEntryAndPractice(t *testing.T) {
 	a.syncGesturePractice(packet(guide.id, "recover", 4))
 	a.syncGesturePractice(packet(guide.id, "hide", 3))
 	tt.Frame()
-	if !tt.HasText("从任务栏托盘找回点屿") {
+	if !tt.HasText("从任务栏托盘找回 N.E.K.O") {
 		t.Fatal("tray instruction was not retained")
 	}
 	a.syncGesturePractice(packet(guide.id, "done", 5))

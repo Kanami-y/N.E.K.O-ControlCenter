@@ -27,5 +27,5 @@ pub fn launch(name:&str,expected_kind:u32) {
    let run:unsafe extern "C" fn()->i32=std::mem::transmute(run);Ok(run())
   }
  })();
- match result {Ok(code)=>if code!=0 {std::process::exit(code)},Err(e)=>{if std::env::args().any(|a|a=="--module-check"){eprintln!("{e}");std::process::exit(1);}let message=wide(format!("{e}\n请恢复备份模块，或使用独立更新器修复。"));unsafe{MessageBoxW(std::ptr::null_mut(),message.as_ptr(),wide("点屿模块启动失败").as_ptr(),0x10);}std::process::exit(1);}}
+ match result {Ok(code)=>if code!=0 {std::process::exit(code)},Err(e)=>{if std::env::args().any(|a|a=="--module-check"){eprintln!("{e}");std::process::exit(1);}let message=wide(format!("{e}\n请恢复备份模块，或使用独立更新器修复。"));unsafe{MessageBoxW(std::ptr::null_mut(),message.as_ptr(),wide("N.E.K.O 控制中心模块启动失败").as_ptr(),0x10);}std::process::exit(1);}}
 }
