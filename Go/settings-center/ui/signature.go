@@ -445,8 +445,8 @@ func (a *App) drawSignature(c *ui.Context, x, y, w, h float32, elapsed float64, 
 					coreCol = AlphaCol(0xFFFFFF, 0.82*glintA)
 				}
 				const glintRot = float32(-14.0 * math.Pi / 180.0)
-				sigDrawStarGlint(pc, r.X+r.W*0.91, r.Y+r.H*0.34, arm*1.3, glintRot, haloCol)
-				sigDrawStarGlint(pc, r.X+r.W*0.91, r.Y+r.H*0.34, arm, glintRot, coreCol)
+				sigDrawStarGlint(pc, r.X+r.W*1.02, r.Y+r.H*0.12, arm*1.3, glintRot, haloCol)
+				sigDrawStarGlint(pc, r.X+r.W*1.02, r.Y+r.H*0.12, arm, glintRot, coreCol)
 			})
 		}
 	}
