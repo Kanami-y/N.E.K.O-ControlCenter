@@ -477,6 +477,11 @@ fn atomic_copy_file(
     temporary
         .persist(destination)
         .map_err(|error| AppError::io(format!("原子回滚写入失败：{error}")))?;
+    #[cfg(unix)]
+    if let Some(mode) = mode {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(destination, fs::Permissions::from_mode(mode))?;
+    }
     Ok((total, hash))
 }
 
