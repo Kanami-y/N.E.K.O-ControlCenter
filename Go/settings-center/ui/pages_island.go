@@ -58,6 +58,10 @@ func (a *App) islandFloat(key string, def float64) float64 {
 
 // islandHeading is the 21px section title.
 func (a *App) islandHeading(c *ui.Context, p *Palette, title string, x, y, w float32) float32 {
+	if a.settingsPanel.anchors == nil {
+		a.settingsPanel.anchors = make(map[uint8][]settingAnchor)
+	}
+	a.settingsPanel.anchors[a.SettingsTab] = append(a.settingsPanel.anchors[a.SettingsTab], settingAnchor{title: title, offset: y - 4})
 	Label(c, title, x+16, y+3, 14, p.Scheme.OnSurfaceVariant, true, w-32)
 	return y + 31
 }
@@ -279,6 +283,8 @@ func (a *App) musicLayoutChoices(c *ui.Context, p *Palette, x, y, w float32) flo
 
 // islandTabMaterial is tab 129: 材质与取色.
 func (a *App) islandTabMaterial(c *ui.Context, p *Palette, x, y, w float32) float32 {
+	y = a.islandHeading(c, p, "材质预览", x, y, w)
+	y = a.islandMaterialPreview(c, p, x, y, w)
 	y = a.islandHeading(c, p, "动态色彩", x, y, w)
 	y = a.islandChoices(c, p, x, y, w, "灵动岛颜色来源", "IslandColorSource", "Content",
 		[][2]string{{"专辑封面", "Content"}, {"系统强调色", "System"}, {"自选主色", "Custom"}})
@@ -324,6 +330,38 @@ func (a *App) islandTabMaterial(c *ui.Context, p *Palette, x, y, w float32) floa
 	y = a.islandRange(c, p, x, y, w, "背景模糊", "LiquidGlassBlur", 8, 0, 100, "%")
 	y = a.islandRange(c, p, x, y, w, "玻璃本体着色深度（0% 不染色）", "LiquidGlassTint", 6, 0, 100, "%")
 	return y
+}
+
+func (a *App) islandMaterialPreview(c *ui.Context, p *Palette, x, y, w float32) float32 {
+	s := &p.Scheme
+	material := a.islandString("IslandMaterial", "LightField")
+	materialName := "曜光玻璃"
+	for _, option := range materialOptions {
+		if option[1] == material {
+			materialName = option[0]
+			break
+		}
+	}
+	source := a.islandString("IslandColorSource", "Content")
+	sourceName := "专辑封面"
+	switch source {
+	case "System":
+		sourceName = "系统强调色"
+	case "Custom":
+		sourceName = "自选主色"
+	}
+	settingCard(c, x, y, w, 96, s.PrimaryContainer)
+	preview := ui.Box(c).Absolute().Left(x+18).Top(y+18).Width(w-36).Height(60).Radius(30).
+		Background(AlphaCol(s.Primary, .18)).Border(1, AlphaCol(s.Primary, .32))
+	if p.HighContrast {
+		preview.Background(Col(s.PrimaryContainer)).Border(1, Col(s.Primary))
+	}
+	preview.Children(func() {
+		ui.Box(c).Absolute().Left(18).Top(16).Width(28).Height(28).Radius(14).Background(Col(s.Primary)).IgnoreInput(true)
+		Label(c, materialName, 60, 12, 14, s.OnSurface, true, w-116)
+		Label(c, "默认展开卡片 · "+sourceName, 60, 34, 11, s.OnSurfaceVariant, false, w-116)
+	})
+	return y + 110
 }
 
 // islandTabGestures is tab 130: 交互与系统提示.

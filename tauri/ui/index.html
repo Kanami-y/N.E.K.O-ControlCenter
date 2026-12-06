@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
   <meta name="color-scheme" content="dark light">
-  <title>N.E.K.O 控制中心</title>
+  <title>灵犀计划•部分•灵动岛N.E.K.O 控制中心</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
 </head>
@@ -15,21 +15,31 @@
   <div class="ambient ambient-three" aria-hidden="true"></div>
   <div class="app-shell">
     <aside class="sidebar glass">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">N</div>
-        <div><strong>N.E.K.O</strong><span>控制中心</span></div>
+      <div class="brand" aria-label="灵犀计划•部分•灵动岛N.E.K.O 控制中心" title="灵犀计划•部分•灵动岛N.E.K.O 控制中心">
+        <div class="brand-mark" aria-hidden="true">N.E.K.O</div>
+        <div class="brand-copy"><strong>灵犀计划•部分•灵动岛N.E.K.O 控制中心</strong><span>音乐 · 专注 · 日常提醒</span></div>
       </div>
       <nav class="nav" aria-label="主导航">
-        <button class="nav-item active" data-view="overview"><span data-icon="home"></span><span>概览</span></button>
-        <button class="nav-item" data-view="todos"><span data-icon="check-square"></span><span>待办</span><b id="nav-todo-count" class="nav-count">0</b></button>
-        <button class="nav-item" data-view="focus"><span data-icon="timer"></span><span>专注计时</span></button>
-        <button class="nav-item" data-view="history"><span data-icon="history"></span><span>历史</span></button>
+        <div class="nav-label">工作台</div>
+        <button class="nav-item active" data-nav-view data-view="overview" aria-label="概览" aria-current="page" title="概览"><span data-icon="home"></span><span>概览</span></button>
+        <button class="nav-item" data-nav-view data-view="todos" aria-label="待办" title="待办"><span data-icon="check-square"></span><span>待办</span><b id="nav-todo-count" class="nav-count">0</b></button>
+        <button class="nav-item" data-nav-view data-view="focus" aria-label="专注计时" title="专注计时"><span data-icon="timer"></span><span>专注计时</span></button>
+        <button class="nav-item nav-mobile-secondary" data-nav-view data-view="history" aria-label="历史" title="历史"><span data-icon="history"></span><span>历史</span></button>
         <div class="nav-label">工具</div>
-        <button class="nav-item" data-view="lyrics"><span data-icon="music"></span><span>本地歌词</span></button>
-        <button class="nav-item" data-view="services"><span data-icon="layers"></span><span>服务与媒体</span></button>
-        <button class="nav-item" data-view="plugins"><span data-icon="puzzle"></span><span>插件</span></button>
-        <button class="nav-item" data-view="settings"><span data-icon="settings"></span><span>设置</span></button>
+        <button class="nav-item nav-mobile-secondary" data-nav-view data-view="lyrics" aria-label="本地歌词" title="本地歌词"><span data-icon="music"></span><span>本地歌词</span></button>
+        <button class="nav-item nav-mobile-secondary" data-nav-view data-view="services" aria-label="服务与媒体" title="服务与媒体"><span data-icon="layers"></span><span>服务与媒体</span></button>
+        <button class="nav-item nav-mobile-secondary" data-nav-view data-view="plugins" aria-label="插件" title="插件"><span data-icon="puzzle"></span><span>插件</span></button>
+        <div class="nav-label">全局</div>
+        <button class="nav-item nav-mobile-secondary" data-nav-view data-view="settings" aria-label="设置" title="设置"><span data-icon="settings"></span><span>设置</span></button>
+        <button id="nav-more" class="nav-item nav-more" aria-label="更多页面" aria-haspopup="menu" aria-expanded="false" aria-controls="nav-more-menu" title="更多页面"><span data-icon="more-horizontal"></span><span>更多</span></button>
       </nav>
+      <div id="nav-more-menu" class="nav-more-menu glass" role="menu" aria-label="更多页面" hidden>
+        <button class="nav-more-item" role="menuitem" data-nav-view data-view="history" aria-label="历史" title="历史"><span data-icon="history"></span><span>历史</span></button>
+        <button class="nav-more-item" role="menuitem" data-nav-view data-view="lyrics" aria-label="本地歌词" title="本地歌词"><span data-icon="music"></span><span>本地歌词</span></button>
+        <button class="nav-more-item" role="menuitem" data-nav-view data-view="services" aria-label="服务与媒体" title="服务与媒体"><span data-icon="layers"></span><span>服务与媒体</span></button>
+        <button class="nav-more-item" role="menuitem" data-nav-view data-view="plugins" aria-label="插件" title="插件"><span data-icon="puzzle"></span><span>插件</span></button>
+        <button class="nav-more-item" role="menuitem" data-nav-view data-view="settings" aria-label="设置" title="设置"><span data-icon="settings"></span><span>设置</span></button>
+      </div>
       <div class="sidebar-footer">
         <div class="local-badge"><span class="pulse-dot"></span><span>本地运行 · 数据不上传</span></div>
         <button id="version-button" class="version-link" title="查看版本与平台能力">跨平台预览版 <span id="version-label">5.4.0</span></button>
@@ -63,12 +73,14 @@
               </div>
               <div class="hero-footer"><span><span data-icon="shield"></span>计时可随时暂停，关闭窗口不会中断</span><button class="text-button" data-go="focus">进入计时台 <span aria-hidden="true">→</span></button></div>
             </article>
-            <article class="glass side-card platform-card">
-              <div class="section-heading"><div><span class="eyebrow">NATIVE, NOT A MOCK</span><h2>跨平台能力</h2></div><span class="status-badge supported">真实可用</span></div>
-              <p class="muted">当前构建运行在 <strong id="overview-platform">Linux</strong>。这里不会把 Windows 专属功能伪装成可用。</p>
-              <div id="overview-capabilities" class="capability-mini-list"></div>
-              <button class="text-button" data-go="capabilities">查看完整能力矩阵 <span aria-hidden="true">→</span></button>
-            </article>
+            <details id="platform-card" class="glass side-card platform-card">
+              <summary class="section-heading"><div><span class="eyebrow">NATIVE, NOT A MOCK</span><h2>跨平台能力</h2></div><span class="status-badge supported">真实可用</span></summary>
+              <div class="platform-card-body">
+                <p class="muted">当前构建运行在 <strong id="overview-platform">Linux</strong>。这里不会把 Windows 专属功能伪装成可用。</p>
+                <div id="overview-capabilities" class="capability-mini-list"></div>
+                <button class="text-button" data-go="capabilities">查看完整能力矩阵 <span aria-hidden="true">→</span></button>
+              </div>
+            </details>
           </div>
           <div class="dashboard-grid">
             <article class="glass panel">

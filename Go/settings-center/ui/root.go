@@ -339,6 +339,7 @@ func (a *App) openSettings(tab uint8) {
 	}
 	if a.Page != PageSettings || a.SettingsTab != tab {
 		a.settingsPanel.scroll, a.settingsPanel.bodyHeight = ui.ScrollState{}, 0
+		a.settingsPanel.anchors = nil
 	}
 	if a.settingsPanel.query != "" {
 		a.settingsPanel.query, a.settingsPanel.navScroll = "", ui.ScrollState{}

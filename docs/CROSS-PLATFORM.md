@@ -1,4 +1,4 @@
-# N.E.K.O 控制中心跨平台架构与发行说明
+# 灵犀计划•部分•灵动岛N.E.K.O 控制中心跨平台架构与发行说明
 
 > 适用分支：`feat/cross-platform-tauri`。本文描述 Tauri 2 跨平台第一版的架构、能力边界和发行方案。Windows 现有发行体系继续以 [Windows Release 工作流](../.github/workflows/windows-release.yml) 与 [CORE 模块文档](CORE-MODULES.md) 为准。
 
@@ -11,6 +11,8 @@
 - 目标是把控制中心的完整产品功能带到 Linux/macOS，包括灵动岛与独立桌面组件。只有依赖 Windows API、其他应用私有数据库或专有硬件的部分按平台能力降级或隐藏，并在运行时明确标注。
 - 所有平台能力必须可由运行时查询；界面不得把“未实现”显示成真实数据，也不得在缺少平台适配时伪造电量、媒体状态或通知。
 - CI 只生成预览 artifacts，不读取签名 secrets，不创建 GitHub Release，也不修改 Windows 发布产物。
+
+界面完整显示“灵犀计划•部分•灵动岛N.E.K.O 控制中心”，紧凑字标使用 N.E.K.O。Tauri 导航按工作台、工具、全局分组，当前页带 `aria-current`；≤900px 使用带名称与提示的图标导航，≤680px 底栏只保留概览、待办、专注与更多，能力卡折叠而非移除。Go 设置中心保留左侧分类、右侧单滚动页与旧 tab 编号映射，并为长页提供页内锚点。灵动岛覆盖层仅调整 CSS 热区、字体和展开态滚动；屏幕边界夹取仍由 Rust 负责，reduced motion、隐藏暂停与 placement revision 契约不变。品牌文案变化不改变可执行文件、产品标识、数据目录、IPC 或协议名称。
 
 ## 2. 仓库与运行时架构
 
