@@ -583,6 +583,13 @@ func (a *App) togglePlayer(id string) {
 	if !found {
 		list = append(list, id)
 	}
+	if a.State != nil {
+		optimistic := make([]any, 0, len(list))
+		for _, item := range list {
+			optimistic = append(optimistic, item)
+		}
+		a.settings()["SelectedSources"] = optimistic
+	}
 	a.pushNative("SelectedSources", list)
 }
 

@@ -12,6 +12,7 @@ mod netease_attention;
 mod netease_cdp;
 mod netease_native;
 mod media_commands;
+mod media_keys;
 pub mod clock;
 mod sampled_smtc;
 pub mod io;

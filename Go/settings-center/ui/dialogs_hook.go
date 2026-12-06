@@ -81,7 +81,6 @@ func (a *App) dialogViews(c *ui.Context, w, h float32) {
 		a.wechatWarningView(c, w, h)
 		return
 	}
-	a.considerInstalledNotes()
 	if a.updateNotes != nil {
 		a.updateNotesView(c, w, h)
 		return

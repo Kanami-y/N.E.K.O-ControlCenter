@@ -13,7 +13,7 @@ func settingsHubName(tab uint8) string {
 	case 2:
 		return "应用通知与历史"
 	case 3:
-		return "关于与更新"
+		return "设置"
 	case 4:
 		return "启动、窗口与字体"
 	case 5:

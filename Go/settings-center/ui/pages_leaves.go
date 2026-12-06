@@ -26,7 +26,7 @@ func (a *App) leafSettingsBody(c *ui.Context, p *Palette, x, y, w float32, tab u
 	case 2:
 		return a.notificationPrefsBody(c, p, x, y, w)
 	case 3:
-		return a.aboutBody(c, p, x, y, w)
+		return a.windowBody(c, p, x, y, w)
 	case 4:
 		return a.windowBody(c, p, x, y, w)
 	case 5:
