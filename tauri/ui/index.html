@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <meta name="color-scheme" content="dark light">
+  <title>N.E.K.O 控制中心</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <div class="ambient ambient-three" aria-hidden="true"></div>
+  <div class="app-shell">
+    <aside class="sidebar glass">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">N</div>
+        <div><strong>N.E.K.O</strong><span>控制中心</span></div>
+      </div>
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item active" data-view="overview"><span data-icon="home"></span><span>概览</span></button>
+        <button class="nav-item" data-view="todos"><span data-icon="check-square"></span><span>待办</span><b id="nav-todo-count" class="nav-count">0</b></button>
+        <button class="nav-item" data-view="focus"><span data-icon="timer"></span><span>专注计时</span></button>
+        <button class="nav-item" data-view="history"><span data-icon="history"></span><span>历史</span></button>
+        <div class="nav-label">工具</div>
+        <button class="nav-item" data-view="lyrics"><span data-icon="music"></span><span>本地歌词</span></button>
+        <button class="nav-item" data-view="services"><span data-icon="layers"></span><span>服务与媒体</span></button>
+        <button class="nav-item" data-view="plugins"><span data-icon="puzzle"></span><span>插件</span></button>
+        <button class="nav-item" data-view="settings"><span data-icon="settings"></span><span>设置</span></button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="local-badge"><span class="pulse-dot"></span><span>本地运行 · 数据不上传</span></div>
+        <button id="version-button" class="version-link" title="查看版本与平台能力">跨平台预览版 <span id="version-label">5.4.0</span></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb"><span>控制中心</span><i>/</i><strong id="view-title">概览</strong></div>
+        <div class="topbar-actions">
+          <button id="global-focus" class="focus-chip" title="前往专注计时"><span class="mini-ring"></span><span id="global-focus-text">开始专注</span></button>
+          <button id="quick-theme" class="icon-button" aria-label="切换明暗主题" title="切换明暗主题"><span data-icon="moon"></span></button>
+          <button id="quick-refresh" class="icon-button" aria-label="刷新" title="刷新"><span data-icon="refresh"></span></button>
+          <button id="platform-button" class="platform-chip" title="查看跨平台能力"><span id="platform-symbol">⌘</span><span id="platform-label">Linux</span></button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section id="view-overview" class="view active" aria-labelledby="overview-heading">
+          <div class="page-heading">
+            <div><p class="eyebrow">YOUR QUIET WORKSPACE</p><h1 id="overview-heading">下午好，欢迎回来 <span class="wave">✦</span></h1><p class="subtitle">把注意力留给重要的事，其余交给 N.E.K.O。</p></div>
+            <button class="button primary" data-go="focus"><span data-icon="play"></span>开始一段专注</button>
+          </div>
+          <div id="startup-notice" class="notice hidden" role="status"></div>
+          <div class="hero-grid">
+            <article class="focus-hero glass">
+              <div class="focus-hero-top"><span class="tag">今日专注</span><span id="overview-goal" class="muted">0 / 120 分钟</span></div>
+              <div class="focus-hero-body">
+                <div class="focus-ring large" id="overview-ring"><div><strong id="overview-time">25:00</strong><span id="overview-focus-state">准备就绪</span></div></div>
+                <div class="focus-hero-copy"><h2 id="overview-focus-title">留一段时间给自己</h2><p>一次只做一件事。计时结束后会记录到本地历史，不联网、不打扰。</p><div class="metric-row"><div><strong id="overview-completed">0</strong><span>完成轮次</span></div><div><strong id="overview-todo-done">0</strong><span>今日待办</span></div></div></div>
+              </div>
+              <div class="hero-footer"><span><span data-icon="shield"></span>计时可随时暂停，关闭窗口不会中断</span><button class="text-button" data-go="focus">进入计时台 <span aria-hidden="true">→</span></button></div>
+            </article>
+            <article class="glass side-card platform-card">
+              <div class="section-heading"><div><span class="eyebrow">NATIVE, NOT A MOCK</span><h2>跨平台能力</h2></div><span class="status-badge supported">真实可用</span></div>
+              <p class="muted">当前构建运行在 <strong id="overview-platform">Linux</strong>。这里不会把 Windows 专属功能伪装成可用。</p>
+              <div id="overview-capabilities" class="capability-mini-list"></div>
+              <button class="text-button" data-go="capabilities">查看完整能力矩阵 <span aria-hidden="true">→</span></button>
+            </article>
+          </div>
+          <div class="dashboard-grid">
+            <article class="glass panel">
+              <div class="section-heading"><div><h2>接下来</h2><p class="muted">按到期时间排列的待办</p></div><button class="text-button" data-go="todos">全部待办 →</button></div>
+              <div id="overview-todos" class="compact-list"></div>
+            </article>
+            <article class="glass panel">
+              <div class="section-heading"><div><h2>最近动态</h2><p class="muted">只保留在本机</p></div><button class="text-button" data-go="history">历史 →</button></div>
+              <div id="overview-history" class="compact-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="view-todos" class="view" aria-labelledby="todos-heading">
+          <div class="page-heading"><div><p class="eyebrow">SMALL STEPS, REAL PROGRESS</p><h1 id="todos-heading">待办</h1><p class="subtitle">使用设备本地时间；跨午夜的待办会在对应日期正确出现。</p></div><button id="add-todo-button" class="button primary"><span data-icon="plus"></span>新建待办</button></div>
+          <div class="glass todo-layout">
+            <form id="todo-form" class="todo-form">
+              <label class="field"><span>要做什么？</span><input id="todo-title" name="title" maxlength="256" required placeholder="例如：整理本周的灵感"></label>
+              <label class="field"><span>备注 <em>可选</em></span><textarea id="todo-notes" name="notes" rows="2" maxlength="4096" placeholder="补充一点上下文"></textarea></label>
+              <div class="field-row"><label class="field"><span>到期时间</span><input id="todo-due" name="due" type="datetime-local"></label><label class="field"><span>优先级</span><select id="todo-priority" name="priority"><option value="low">低</option><option value="normal" selected>普通</option><option value="high">高</option></select></label></div>
+              <button class="button primary full" type="submit"><span data-icon="plus"></span>添加到待办</button>
+            </form>
+            <div class="todo-list-area">
+              <div class="list-toolbar"><div class="segmented" id="todo-filters"><button class="active" data-filter="today">今天</button><button data-filter="upcoming">临期</button><button data-filter="all">全部</button><button data-filter="completed">已完成</button></div><span id="todo-summary" class="muted">0 项</span></div>
+              <div id="todo-list" class="todo-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-focus" class="view" aria-labelledby="focus-heading">
+          <div class="page-heading"><div><p class="eyebrow">ONE THING AT A TIME</p><h1 id="focus-heading">专注计时</h1><p class="subtitle">单计时器模式 · 支持暂停、跨日统计与本地历史。</p></div><button id="focus-settings-button" class="button secondary" data-go="settings"><span data-icon="settings"></span>计时偏好</button></div>
+          <div class="focus-layout">
+            <article class="glass timer-card">
+              <div class="mode-tabs" id="focus-modes"><button class="active" data-mode="focus">专注</button><button data-mode="short-break">短休息</button><button data-mode="long-break">长休息</button></div>
+              <div class="focus-ring xl" id="timer-ring"><div><span id="timer-mode-label">专注时间</span><strong id="timer-display">25:00</strong><small id="timer-status">准备就绪</small></div></div>
+              <div class="timer-controls"><button id="timer-primary" class="button primary round-button"><span data-icon="play"></span><span>开始</span></button><button id="timer-reset" class="button secondary round-button" aria-label="停止计时" title="停止计时"><span data-icon="stop"></span></button></div>
+              <p id="focus-limit-note" class="fine-print">跨平台版本提供 1–180 分钟单计时器；Windows 原生多计时器工作流未移植。</p>
+            </article>
+            <div class="focus-side">
+              <article class="glass panel stat-panel"><span class="eyebrow">TODAY</span><h2 id="today-focus-time">0 分钟</h2><div class="progress-track"><span id="daily-progress"></span></div><p id="daily-goal-copy" class="muted">每日目标 120 分钟</p><div class="metric-grid"><div><strong id="focus-rounds">0</strong><span>专注轮次</span></div><div><strong id="break-rounds">0</strong><span>休息轮次</span></div></div></article>
+              <article class="glass panel"><div class="section-heading"><h2>节奏建议</h2><span class="tag soft">番茄钟</span></div><ol class="rhythm-list"><li><b>01</b><div><strong>专注 25 分钟</strong><span>关闭通知，只保留一个目标。</span></div></li><li><b>02</b><div><strong>短休息 5 分钟</strong><span>起身、喝水、看向远处。</span></div></li><li><b>03</b><div><strong>每 4 轮长休息</strong><span>给自己 15 分钟真正离开屏幕。</span></div></li></ol></article>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-history" class="view" aria-labelledby="history-heading">
+          <div class="page-heading"><div><p class="eyebrow">LOCAL ACTIVITY</p><h1 id="history-heading">历史</h1><p class="subtitle">待办、计时与设置变更只写入本机，不发送到任何服务器。</p></div><button id="history-settings-button" class="button secondary" data-go="settings">保留策略</button></div>
+          <div class="glass panel"><div id="history-list" class="history-list"></div></div>
+        </section>
+
+        <section id="view-lyrics" class="view" aria-labelledby="lyrics-heading">
+          <div class="page-heading"><div><p class="eyebrow">LOCAL FIRST</p><h1 id="lyrics-heading">本地歌词</h1><p class="subtitle">解析 LRC / TXT；没有时间轴的文字不会被伪造为同步歌词。</p></div><button id="scan-lyrics-button" class="button primary"><span data-icon="refresh"></span>扫描目录</button></div>
+          <div class="notice"><span data-icon="info"></span><div><strong>能力边界</strong><span>在线补全、播放器媒体会话与灵动岛显示依赖 Windows 原生组件，在本版本标记为不可用。你仍可浏览和校验本地歌词。</span></div></div>
+          <div class="lyrics-layout">
+            <article class="glass panel"><div class="section-heading"><div><h2>歌词目录</h2><p class="muted">最多 32 个目录，仅扫描直接子文件</p></div></div><form id="folder-form" class="inline-form"><input id="lyric-folder" required placeholder="/home/me/Music/Lyrics" aria-label="歌词目录"><button class="button secondary" type="submit">添加</button></form><div id="folder-list" class="folder-list"></div></article>
+            <article class="glass panel"><div class="section-heading"><div><h2>文件</h2><p id="lyric-file-count" class="muted">尚未扫描</p></div></div><div id="lyric-files" class="file-list"></div></article>
+            <article class="glass panel lyric-preview"><div class="section-heading"><div><h2 id="lyric-preview-title">预览</h2><p id="lyric-preview-meta" class="muted">选择一个 .lrc 或 .txt 文件</p></div><label class="compact-field"><span>偏移</span><input id="lyric-offset-preview" type="range" min="-10000" max="10000" step="100" value="0"><output id="lyric-offset-output">0 ms</output></label></div><div id="lyric-preview" class="lyric-lines"><div class="empty-state"><span data-icon="music"></span><p>歌词会在这里逐行显示</p></div></div></article>
+          </div>
+        </section>
+
+        <section id="view-plugins" class="view" aria-labelledby="plugins-heading">
+          <div class="page-heading"><div><p class="eyebrow">BUILT-IN, TRANSPARENT</p><h1 id="plugins-heading">插件与模块</h1><p class="subtitle">内置模块可独立开关；原生 DLL 插件不会在 Unix 上加载或伪装运行。</p></div><button class="button secondary" data-go="settings">管理模块</button></div>
+          <div id="plugin-grid" class="plugin-grid"></div>
+          <div class="notice warning"><span data-icon="alert"></span><div><strong>原生插件未移植</strong><span>Windows 原生插件、自动化、设备提醒、媒体会话与灵动岛属于不可用能力；这里不会安装 DLL，也不会调用 Wine 或跨平台兼容层。</span></div></div>
+        </section>
+
+        <section id="view-services" class="view" aria-labelledby="services-heading">
+          <div class="page-heading"><div><p class="eyebrow">REAL SERVICES, HONEST LIMITS</p><h1 id="services-heading">服务与媒体</h1><p class="subtitle">跨平台业务服务、小组件目录与真实媒体适配；未接入的平台能力会明确标注。</p></div><button id="refresh-services-button" class="button secondary"><span data-icon="refresh"></span>刷新能力</button></div>
+          <div id="service-capability-grid" class="plugin-grid"></div>
+          <div class="dashboard-grid">
+            <article class="glass panel"><div class="section-heading"><div><h2>小组件目录</h2><p class="muted">Original 风格 · 最多 16 个</p></div></div><div id="widget-catalog" class="compact-list"></div></article>
+            <article class="glass panel"><div class="section-heading"><div><h2>AI 额度来源</h2><p class="muted">能力目录，不伪造实时用量</p></div></div><div id="quota-catalog" class="compact-list"></div></article>
+          </div>
+          <article class="glass panel service-media-panel"><div class="section-heading"><div><h2>媒体控制</h2><p class="muted">Linux MPRIS / macOS AppleScript；无播放器时返回不可用。</p></div><span id="media-capability-badge" class="status-badge degraded">检测中</span></div><div id="media-capabilities" class="capability-mini-list"></div></article>
+        </section>
+
+        <section id="view-settings" class="view" aria-labelledby="settings-heading">
+          <div class="page-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 id="settings-heading">设置</h1><p class="subtitle">所有更改即时保存到本地 JSON；修改前自动创建备份。</p></div><span id="save-status" class="save-status"><span class="pulse-dot"></span>已保存</span></div>
+          <div class="settings-layout glass">
+            <nav class="settings-nav" aria-label="设置分类">
+              <button class="active" data-section="general">外观与启动</button>
+              <button data-section="focus-todos">计时与待办</button>
+              <button data-section="notifications">通知与历史</button>
+              <button data-section="lyrics-music">歌词与播放器</button>
+              <button data-section="modules">模块管理</button>
+              <button data-section="updates">数据与更新</button>
+              <button data-section="capabilities">跨平台能力</button>
+            </nav>
+            <div class="settings-content">
+              <section class="settings-section active" data-settings-section="general">
+                <div class="settings-title"><h2>外观与启动</h2><p>尊重系统主题，也可以固定明暗。跨平台版本只提供真实存在的 Original 风格。</p></div>
+                <div class="setting-row"><div><strong>主题</strong><span>跟随系统或固定显示模式</span></div><select data-setting="appearance.theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
+                <div class="setting-row"><div><strong>强调色</strong><span>用于按钮、选中状态和进度环</span></div><div class="color-field"><input type="color" data-setting="appearance.accent_color" value="#8b7cff"><code data-setting-label="appearance.accent_color">#8b7cff</code></div></div>
+                <div class="setting-row"><div><strong>高对比度</strong><span>增强边框和文字对比</span></div><label class="switch"><input type="checkbox" data-setting="appearance.high_contrast"><span></span></label></div>
+                <div class="setting-row"><div><strong>减少动态效果</strong><span>关闭环境光晕和过渡动画</span></div><label class="switch"><input type="checkbox" data-setting="appearance.reduced_motion"><span></span></label></div>
+                <div class="setting-row"><div><strong>关闭窗口时隐藏到托盘</strong><span>从托盘菜单选择“退出”才会结束应用</span></div><label class="switch"><input type="checkbox" data-setting="startup.close_to_tray"><span></span></label></div>
+                <div class="setting-row"><div><strong>启动时最小化</strong><span>记录偏好；Unix 自动登录项尚未接入</span></div><label class="switch"><input type="checkbox" data-setting="startup.start_minimized"><span></span></label></div>
+                <div class="setting-row"><div><strong>登录时启动 <span class="status-badge degraded">受限</span></strong><span>当前只保存偏好，尚未创建系统自启动项</span></div><label class="switch"><input type="checkbox" data-setting="startup.launch_at_login"><span></span></label></div>
+                <div class="setting-row"><div><strong>界面语言</strong><span>跨平台界面当前提供完整简体中文文案</span></div><select data-setting="startup.language"><option value="zh-cn">简体中文</option><option value="en-us">English（文案未翻译）</option></select></div>
+              </section>
+
+              <section class="settings-section" data-settings-section="focus-todos">
+                <div class="settings-title"><h2>计时与待办</h2><p>跨日统计按设备本地日期拆分；单计时器是当前 Unix 版本的明确边界。</p></div>
+                <div class="setting-row"><div><strong>默认专注时长</strong><span>1–180 分钟</span></div><label class="number-field"><input type="number" min="1" max="180" data-setting="focus.focus_minutes"><span>分钟</span></label></div>
+                <div class="setting-row"><div><strong>短休息 / 长休息</strong><span>分别 1–120 / 1–180 分钟</span></div><div class="paired-fields"><input type="number" min="1" max="120" data-setting="focus.short_break_minutes" aria-label="短休息分钟"><input type="number" min="1" max="180" data-setting="focus.long_break_minutes" aria-label="长休息分钟"></div></div>
+                <div class="setting-row"><div><strong>每日专注目标</strong><span>0–1440 分钟</span></div><label class="number-field"><input type="number" min="0" max="1440" data-setting="focus.daily_goal_minutes"><span>分钟</span></label></div>
+                <div class="setting-row"><div><strong>自动开始休息</strong><span>当前只保存偏好，不自动切换计时</span></div><label class="switch"><input type="checkbox" data-setting="focus.auto_start_break"><span></span></label></div>
+                <div class="setting-row"><div><strong>完成时提醒 <span class="status-badge degraded">应用内</span></strong><span>通过窗口内完成卡片提醒，不发送系统通知</span></div><label class="switch"><input type="checkbox" data-setting="focus.notify_on_finish"><span></span></label></div>
+                <div class="setting-row"><div><strong>显示已完成待办</strong><span>关闭后仅在“已完成”筛选页显示</span></div><label class="switch"><input type="checkbox" data-setting="todos.show_completed"><span></span></label></div>
+                <div class="setting-row"><div><strong>临期窗口</strong><span>到期前多少分钟进入“临期”</span></div><label class="number-field"><input type="number" min="0" max="10080" data-setting="todos.due_soon_minutes"><span>分钟</span></label></div>
+                <div class="setting-row"><div><strong>默认优先级</strong><span>仅影响新建待办表单</span></div><select data-setting="todos.default_priority"><option value="low">低</option><option value="normal">普通</option><option value="high">高</option></select></div>
+              </section>
+
+              <section class="settings-section" data-settings-section="notifications">
+                <div class="settings-title"><h2>通知与历史</h2><p>Unix 不读取 Windows 通知监听器。这里提供诚实的降级状态和本地历史控制。</p></div>
+                <div class="capability-callout unavailable"><span data-icon="bell-off"></span><div><strong>应用通知监听不可用</strong><p>需要 Windows 原生通知 API。本版本不会请求通知权限，也不会显示伪造的系统通知。</p></div></div>
+                <div class="setting-row"><div><strong>启用本地历史</strong><span>记录待办、计时与设置变更</span></div><label class="switch"><input type="checkbox" data-setting="notifications.history_enabled"><span></span></label></div>
+                <div class="setting-row"><div><strong>历史保留时间</strong><span>超过期限的条目会在下次保存时清理</span></div><label class="number-field"><input type="number" min="1" max="365" data-setting="notifications.retention_days"><span>天</span></label></div>
+                <div class="setting-row"><div><strong>提醒音效 <span class="status-badge unavailable">不可用</span></strong><span>依赖 Windows 音频与通知组件</span></div><label class="switch disabled"><input type="checkbox" data-setting="notifications.enable_sound" disabled><span></span></label></div>
+                <div class="settings-note">白名单、黑名单、设备连接提醒、按应用提醒与 OSD 均未移植，相关 Windows 设置不会出现在这里。</div>
+              </section>
+
+              <section class="settings-section" data-settings-section="lyrics-music">
+                <div class="settings-title"><h2>歌词与播放器</h2><p>本地 LRC 解析可用；在线服务、媒体会话和原生播放条在 Unix 上不可用。</p></div>
+                <div class="setting-row"><div><strong>歌词同步偏移</strong><span>正值延后，负值提前；±10000 毫秒</span></div><label class="number-field"><input type="number" min="-10000" max="10000" step="100" data-setting="lyrics.sync_offset_ms"><span>ms</span></label></div>
+                <div class="setting-row"><div><strong>显示翻译</strong><span>保留翻译文本；不会自动请求在线翻译</span></div><label class="switch"><input type="checkbox" data-setting="lyrics.show_translation"><span></span></label></div>
+                <div class="setting-row"><div><strong>逐词高亮</strong><span>仅保留设置，当前解析器不生成逐词时间轴</span></div><label class="switch"><input type="checkbox" data-setting="lyrics.show_word_highlight"><span></span></label></div>
+                <div class="setting-row"><div><strong>自动扫描</strong><span>保留偏好；扫描仍由用户主动触发</span></div><label class="switch"><input type="checkbox" data-setting="lyrics.auto_scan"><span></span></label></div>
+                <div class="setting-row"><div><strong>在线补全 <span class="status-badge unavailable">不可用</span></strong><span>需要受支持的音乐服务与凭据管理</span></div><label class="switch disabled"><input type="checkbox" data-setting="lyrics.online_completion" disabled><span></span></label></div>
+                <div class="setting-row"><div><strong>播放器封面</strong><span>保留偏好；Unix 媒体会话未接入</span></div><label class="switch"><input type="checkbox" data-setting="music.show_cover"><span></span></label></div>
+                <div class="setting-row"><div><strong>进度条样式</strong><span>仅保存桌面端兼容偏好</span></div><select data-setting="music.progress_style"><option value="minimal">简约</option><option value="full">完整</option></select></div>
+              </section>
+
+              <section class="settings-section" data-settings-section="modules">
+                <div class="settings-title"><h2>模块管理</h2><p>开关决定对应功能是否出现在界面。核心模块不可关闭。</p></div>
+                <div id="module-settings" class="module-settings"></div>
+              </section>
+
+              <section class="settings-section" data-settings-section="updates">
+                <div class="settings-title"><h2>数据与更新</h2><p>设置采用原子写入与备份。更新只检查官方 GitHub stable 发布，下载后必须校验 SHA-256，绝不自动执行。</p></div>
+                <div class="setting-row"><div><strong>自动检查更新</strong><span>当前只保存偏好，尚未注册后台计划任务</span></div><label class="switch"><input type="checkbox" data-setting="updates.auto_check"><span></span></label></div>
+                <div class="setting-row"><div><strong>检查间隔</strong><span>1–168 小时</span></div><label class="number-field"><input type="number" min="1" max="168" data-setting="updates.check_interval_hours"><span>小时</span></label></div>
+                <div class="setting-row"><div><strong>发布通道</strong><span>beta 可保存，但跨平台检查仅支持 stable</span></div><select data-setting="updates.channel"><option value="stable">stable</option><option value="beta">beta（不可检查）</option></select></div>
+                <div class="data-actions"><button id="export-settings-button" class="button secondary"><span data-icon="download"></span>导出设置</button><button id="import-settings-button" class="button secondary"><span data-icon="upload"></span>导入设置</button><button id="open-data-button" class="button secondary"><span data-icon="folder"></span>打开数据目录</button></div>
+                <div class="update-box"><div class="section-heading"><div><h3>检查更新</h3><p id="update-status" class="muted">仅访问 GitHub 官方发布接口</p></div><button id="check-update-button" class="button primary">立即检查</button></div><div id="update-result"></div></div>
+              </section>
+
+              <section class="settings-section" data-settings-section="capabilities">
+                <div class="settings-title"><h2>跨平台能力矩阵</h2><p>Supported 为真实可用；Degraded 表示偏好可保存但系统能力受限；Unavailable 不会显示为可用。</p></div>
+                <div id="capability-table" class="capability-table"></div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="path-dialog" class="path-dialog">
+    <form method="dialog"><h2 id="path-dialog-title">选择路径</h2><p id="path-dialog-description" class="muted"></p><input id="path-dialog-input" required autocomplete="off" spellcheck="false"><div class="dialog-actions"><button value="cancel" class="button secondary">取消</button><button id="path-dialog-confirm" value="confirm" class="button primary">确认</button></div></form>
+  </dialog>
+  <dialog id="confirm-dialog" class="path-dialog"><form method="dialog"><h2 id="confirm-dialog-title">确认操作</h2><p id="confirm-dialog-description" class="muted"></p><div class="dialog-actions"><button value="cancel" class="button secondary">取消</button><button id="confirm-dialog-action" value="confirm" class="button danger">确认</button></div></form></dialog>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+  <noscript><div class="noscript">N.E.K.O 控制中心需要启用 JavaScript。</div></noscript>
+</body>
+</html>

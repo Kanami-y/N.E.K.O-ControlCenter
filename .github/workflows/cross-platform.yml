@@ -1,0 +1,142 @@
+name: Build and package cross-platform preview
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            expected_arch: x86_64
+            bundles: appimage,deb
+            artifact: neko-control-center-linux-x86_64
+          - name: Linux arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            expected_arch: aarch64
+            bundles: appimage,deb
+            artifact: neko-control-center-linux-arm64
+          - name: macOS arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            expected_arch: arm64
+            bundles: app,dmg
+            artifact: neko-control-center-macos-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Require a native runner for the target architecture
+        shell: bash
+        run: |
+          actual="$(uname -m)"
+          printf 'runner=%s target=%s architecture=%s\n' "${{ matrix.os }}" "${{ matrix.target }}" "$actual"
+          if [ "$actual" != "${{ matrix.expected_arch }}" ]; then
+            echo "Expected native ${{ matrix.expected_arch }} runner, got $actual" >&2
+            exit 1
+          fi
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libgtk-3-dev \
+            libssl-dev \
+            librsvg2-dev \
+            libayatana-appindicator3-dev \
+            libwebkit2gtk-4.1-dev \
+            patchelf
+
+      - name: Install Tauri CLI 2
+        shell: bash
+        run: |
+          npm install --global @tauri-apps/cli@2.8.4
+          tauri --version
+
+      - name: Cache Tauri workspace build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tauri/target
+          key: cross-platform-${{ matrix.os }}-${{ matrix.target }}-${{ hashFiles('tauri/Cargo.toml', 'tauri/Cargo.lock', 'tauri/app/Cargo.toml', 'tauri/crates/core/Cargo.toml', 'tauri/crates/services/Cargo.toml', 'tauri/crates/media/Cargo.toml') }}
+          restore-keys: |
+            cross-platform-${{ matrix.os }}-${{ matrix.target }}-
+
+      # Every Cargo command below is rooted at the independent Tauri workspace.
+      # Do not add --workspace from the repository root: Rust/ remains the Windows workspace.
+      - name: Check Tauri workspace formatting
+        working-directory: tauri
+        run: cargo fmt --all -- --check
+
+      - name: Test Tauri workspace
+        working-directory: tauri
+        run: cargo test --workspace --locked
+
+      - name: Check Tauri workspace
+        working-directory: tauri
+        run: cargo check --workspace --locked
+
+      - name: Build Linux AppImage and Debian package
+        if: runner.os == 'Linux'
+        working-directory: tauri/app
+        run: tauri build --bundles appimage,deb
+
+      - name: Build macOS app and DMG with ad-hoc signing
+        if: runner.os == 'macOS'
+        working-directory: tauri/app
+        run: |
+          tauri build \
+            --bundles app,dmg \
+            --config '{"bundle":{"macOS":{"signingIdentity":"-","hardenedRuntime":false}}}'
+
+      - name: Upload preview packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            tauri/target/release/bundle/deb/*.deb
+            tauri/target/release/bundle/appimage/*.AppImage
+            tauri/target/release/bundle/macos/*.app
+            tauri/target/release/bundle/dmg/*.dmg
