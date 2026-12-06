@@ -187,7 +187,7 @@ func TestMaterialSegmentedControlsAreIndependent(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	// 滚动设置面板正文至「卡片与弹窗材质」区可见（设置页正文高度存储在 settingsPanel.bodyHeight）
-	tt.Scroll(float32(WindowW)/2, 420, 0, float32(a.settingsPanel.bodyHeight)*0.28)
+	tt.Scroll(float32(WindowW)/2, 420, 0, float32(a.settingsPanel.bodyHeight))
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
