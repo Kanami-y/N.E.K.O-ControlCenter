@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>N.E.K.O 桌面组件画布</title>
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="desktop.css" />
+</head>
+  <body data-surface="desktop">
+  <main id="surface" aria-label="桌面组件画布"></main>
+  <div id="empty" hidden>打开「编辑桌面组件」后，从目录添加真实小组件。</div>
+  <div id="edit-toolbar" hidden>
+    <span>编辑模式 · 拖动移动，右下角调整大小</span>
+    <button id="catalog-toggle" type="button">组件目录</button>
+    <button id="edit-done" type="button">完成</button>
+  </div>
+  <section id="catalog" hidden aria-label="组件目录">
+    <header><strong>添加组件</strong><button id="catalog-close" type="button">关闭</button></header>
+    <input id="catalog-search" type="search" placeholder="搜索 26 个组件" aria-label="搜索组件" />
+    <div id="catalog-list"></div>
+    <p>未接入平台数据的类型会显示目录信息与明确提示，不生成演示指标。</p>
+  </section>
+  <script src="focus.js"></script>
+  <script src="runtime.js"></script>
+  <script src="widgets.js"></script>
+  <script src="desktop.js"></script>
+</body>
+</html>

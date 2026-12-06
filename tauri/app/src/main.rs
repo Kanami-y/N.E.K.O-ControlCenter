@@ -1,7 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod desktop;
+mod media_commands;
+mod overlays;
+mod platform;
 mod service;
+mod system;
 
 use neko_control_center_core::ipc::{self, IpcListener};
 use service::Service;
@@ -54,7 +59,37 @@ fn main() {
         }))
         .setup(|app| {
             let service = Service::open()?;
+            let overlay_store = overlays::open()?;
+            service.set_overlay_backend(std::sync::Arc::new(overlays::Backend::new(
+                overlay_store.clone(),
+            )))?;
             app.manage(service.clone());
+            let system = system::SystemService::platform();
+            system.attach_app(app.handle().clone());
+            let desktop = desktop::DesktopService::platform(system.clone())?;
+            let media_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                match media_commands::MediaService::connect().await {
+                    Ok(media) => {
+                        media_app.manage(media);
+                    }
+                    Err(error) => eprintln!("media service unavailable: {error}"),
+                }
+            });
+            app.manage(system);
+            app.manage(desktop.clone());
+            app.manage(desktop.spawn_scheduler(service.clone()));
+            let notification_system = app.state::<system::SystemService>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let poll_system = notification_system.clone();
+                    let _ = tauri::async_runtime::spawn_blocking(move || {
+                        poll_system.poll_notifications()
+                    })
+                    .await;
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                }
+            });
             let ipc_service = service.clone();
             let listener = IpcListener::bind()?;
             std::thread::spawn(move || {
@@ -63,10 +98,22 @@ fn main() {
                 });
             });
             build_tray(app.handle())?;
+            app.manage(overlay_store);
+            overlays::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    api.prevent_close();
+                    if window.label() == overlays::windows::WIDGET_INPUT {
+                        let _ = window
+                            .state::<overlays::OverlayStore>()
+                            .request_widget_input(None);
+                    }
+                    let _ = window.hide();
+                    return;
+                }
                 if !window.state::<Service>().close_to_tray() {
                     window.app_handle().exit(0);
                     return;
@@ -105,15 +152,73 @@ fn main() {
             commands::get_version,
             commands::list_lyrics,
             commands::read_lyrics,
+            overlays::commands::get_overlay_snapshot,
+            overlays::commands::get_overlay_platform,
+            overlays::commands::update_overlay_config,
+            overlays::commands::set_overlay_visibility,
+            overlays::commands::overlay_island_action,
+            overlays::commands::show_overlay_banner,
+            overlays::commands::create_widget_placement,
+            overlays::commands::update_widget_placement,
+            overlays::commands::delete_widget_placement,
+            overlays::commands::refresh_overlay_monitors,
+            overlays::commands::open_widget_input,
+            overlays::commands::close_widget_input,
+            overlays::commands::overlay_media_current,
+            overlays::commands::overlay_media_control,
+            overlays::commands::overlay_weather,
+            overlays::commands::overlay_open_target,
+            system::get_system_snapshot,
+            system::get_battery_status,
+            system::get_bluetooth_devices,
+            system::connect_bluetooth_device,
+            system::get_foreground_application,
+            system::get_processes,
+            system::post_local_notification,
+            system::poll_local_notifications,
+            system::get_recent_notifications,
+            system::get_notification_access,
+            system::read_notification_history,
+            system::read_notification_verification_code,
+            system::show_osd,
+            desktop::list_reminders,
+            desktop::schedule_reminder,
+            desktop::parse_quick_reminder_command,
+            desktop::schedule_quick_reminder,
+            desktop::snooze_reminder,
+            desktop::cancel_reminder,
+            desktop::tick_reminders,
+            desktop::sync_reminders,
+            desktop::get_reminder_scheduler_status,
+            desktop::set_sedentary_reminder,
+            desktop::get_autostart_status,
+            desktop::set_autostart,
+            desktop::list_plugins,
+            desktop::get_plugin_state,
+            desktop::install_plugin,
+            desktop::set_plugin_enabled,
+            desktop::remove_plugin,
+            desktop::list_recovery_points,
+            desktop::create_recovery_point,
+            desktop::rollback_recovery_point,
+            media_commands::get_media_status,
+            media_commands::list_media_sources,
+            media_commands::get_current_media,
+            media_commands::media_play,
+            media_commands::media_pause,
+            media_commands::media_next,
+            media_commands::media_previous,
+            media_commands::media_seek,
+            media_commands::get_media_volume,
+            media_commands::set_media_volume,
         ])
         .build(tauri::generate_context!("tauri.conf.json"))
-        .and_then(|app| {
+        .map(|app| {
             app.run(|app_handle, event| {
                 if let RunEvent::Exit = event {
                     let _ = app_handle.emit("app-exiting", ());
                 }
             });
-            Ok(())
         });
     if let Err(error) = result {
         eprintln!("N.E.K.O 控制中心启动失败：{error}");

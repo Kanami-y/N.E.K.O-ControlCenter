@@ -10,11 +10,13 @@ pub mod focus;
 pub mod history;
 pub mod ipc;
 pub mod lyrics;
+pub mod overlay;
 pub mod settings;
 pub mod storage;
 pub mod todos;
 pub mod updates;
 
 pub use error::{AppError, AppResult};
+pub use overlay::{OverlayBackend, OverlayRuntimeState, OverlayState};
 pub use settings::Settings;
 pub use storage::{DataDirectory, OpenReport, Storage};

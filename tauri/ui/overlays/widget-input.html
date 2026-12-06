@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>配置桌面组件</title>
+  <link rel="stylesheet" href="../tokens.css" />
+  <link rel="stylesheet" href="widget-input.css" />
+</head>
+  <body data-surface="widget">
+  <main class="config-panel">
+    <header>
+      <div><span class="eyebrow">DESKTOP WIDGET</span><h1 id="widget-title">配置组件</h1></div>
+      <button id="close" type="button" aria-label="关闭">×</button>
+    </header>
+    <form id="config-form">
+      <div class="field"><label for="widget-type">类型</label><select id="widget-type"></select></div>
+      <div class="field"><label for="widget-size">尺寸</label><select id="widget-size"><option value="small">小</option><option value="medium">大</option><option value="large">特大</option></select></div>
+      <div class="field"><label for="widget-monitor">显示器</label><select id="widget-monitor"></select></div>
+      <div class="grid">
+        <div class="field"><label for="widget-x">X</label><input id="widget-x" type="number" step="1" required /></div>
+        <div class="field"><label for="widget-y">Y</label><input id="widget-y" type="number" step="1" required /></div>
+        <div class="field"><label for="widget-width">宽度</label><input id="widget-width" type="number" min="120" max="4096" step="1" required /></div>
+        <div class="field"><label for="widget-height">高度</label><input id="widget-height" type="number" min="90" max="4096" step="1" required /></div>
+      </div>
+      <div class="field"><label for="widget-caption">标题</label><input id="widget-caption" type="text" maxlength="60" placeholder="留空使用目录名称" /></div>
+      <div class="field" id="note-field" hidden><label for="widget-note">便签内容</label><textarea id="widget-note" rows="4" maxlength="4000"></textarea></div>
+      <details id="advanced-config"><summary>高级配置（JSON）</summary><div class="field"><label for="widget-config">组件配置</label><textarea id="widget-config" rows="4" spellcheck="false"></textarea></div><p class="config-hint">天气示例：{"location":{"city":"Shanghai","latitude":31.23,"longitude":121.47}}</p></details>
+      <p id="message" role="status"></p>
+      <footer><button id="delete" class="danger" type="button">删除组件</button><div><button id="cancel" type="button">取消</button><button id="save" class="primary" type="submit">保存</button></div></footer>
+    </form>
+  </main>
+  <script src="focus.js"></script>
+  <script src="runtime.js"></script>
+  <script src="widgets.js"></script>
+  <script src="widget-input.js"></script>
+</body>
+</html>

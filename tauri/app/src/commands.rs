@@ -177,6 +177,118 @@ pub async fn get_media_capabilities() -> Result<Value, String> {
     serde_json::to_value(capabilities).map_err(|error| error.to_string())
 }
 
+pub(crate) async fn media_current_value() -> Value {
+    #[cfg(target_os = "linux")]
+    {
+        match neko_control_center_media::MprisController::connect().await {
+            Ok(controller) => match controller.current().await {
+                Ok(Some(session)) => json!({
+                    "available": true,
+                    "session": session,
+                    "capabilities": controller.capabilities(),
+                    "message": ""
+                }),
+                Ok(None) => json!({
+                    "available": false,
+                    "session": null,
+                    "message": "MPRIS 尚未发现可用的播放器会话"
+                }),
+                Err(error) => json!({
+                    "available": false,
+                    "session": null,
+                    "message": format!("读取 MPRIS 当前会话失败：{error}")
+                }),
+            },
+            Err(error) => json!({
+                "available": false,
+                "session": null,
+                "message": format!("连接 MPRIS 失败：{error}")
+            }),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        match neko_control_center_media::MacOsMediaController::new()
+            .current()
+            .await
+        {
+            Ok(Some(session)) => json!({
+                "available": true,
+                "session": session,
+                "capabilities": neko_control_center_media::MacOsMediaController::new().capabilities(),
+                "message": ""
+            }),
+            Ok(None) => json!({
+                "available": false,
+                "session": null,
+                "message": "macOS 尚未发现可用的播放会话"
+            }),
+            Err(error) => json!({
+                "available": false,
+                "session": null,
+                "message": format!("读取 macOS 播放会话失败：{error}")
+            }),
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        json!({
+            "available": false,
+            "session": null,
+            "message": "当前平台尚未接入媒体会话；不显示模拟播放状态"
+        })
+    }
+}
+
+pub(crate) async fn media_control_value(action: &str) -> Result<Value, String> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        #[cfg(target_os = "linux")]
+        let controller = neko_control_center_media::MprisController::connect()
+            .await
+            .map_err(|error| format!("连接 MPRIS 失败：{error}"))?;
+        #[cfg(target_os = "macos")]
+        let controller = neko_control_center_media::MacOsMediaController::new();
+        let actual_action = if action == "play-pause" {
+            match controller.current().await {
+                Ok(Some(session))
+                    if session.status == neko_control_center_media::PlaybackStatus::Playing =>
+                {
+                    "pause"
+                }
+                _ => "play",
+            }
+        } else {
+            action
+        };
+        match actual_action {
+            "play" => controller
+                .play()
+                .await
+                .map_err(|error| format!("播放失败：{error}"))?,
+            "pause" => controller
+                .pause()
+                .await
+                .map_err(|error| format!("暂停失败：{error}"))?,
+            "next" => controller
+                .next()
+                .await
+                .map_err(|error| format!("下一首失败：{error}"))?,
+            "previous" => controller
+                .previous()
+                .await
+                .map_err(|error| format!("上一首失败：{error}"))?,
+            _ => return Err(format!("未知媒体操作：{action}")),
+        }
+        Ok(json!({"ok": true, "action": actual_action}))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = action;
+        Err("当前平台尚未接入媒体控制".into())
+    }
+}
+
 #[tauri::command]
 pub fn set_module(
     service: State<Service>,

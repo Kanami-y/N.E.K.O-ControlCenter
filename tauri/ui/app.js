@@ -27,9 +27,25 @@
     activeLyric: null,
     activeLyricPath: null,
     lyricOffset: 0,
+    overlays: null,
     ticking: false,
     completionHandled: false,
     unlisten: null,
+    runtime: {
+      autostart: null,
+      reminders: null,
+      reminderScheduler: null,
+      notificationAccess: null,
+      sedentaryReminder: null,
+      plugins: null,
+      recoveryPoints: null,
+      systemSnapshot: null,
+      batteryStatus: null,
+      bluetoothDevices: null,
+    },
+    loading: {},
+    errors: {},
+    busy: {},
   };
 
   const ICONS = {
@@ -70,17 +86,19 @@
     core: { label: "核心设置", detail: "设置、数据目录与本地 IPC", icon: "shield" },
     appearance: { label: "外观", detail: "Original 主题、强调色与动态效果", icon: "layers" },
     lyrics: { label: "本地歌词", detail: "LRC / TXT 解析与预览", icon: "music" },
-    music: { label: "播放器偏好", detail: "仅保存偏好；Unix 媒体会话不可用", icon: "play" },
+    music: { label: "播放器偏好", detail: "跨平台媒体会话与播放控制；能力取决于当前系统", icon: "play" },
     focus: { label: "专注计时", detail: "单计时器、暂停与跨日统计", icon: "timer" },
     todos: { label: "待办", detail: "本地待办、到期时间与优先级", icon: "check-square" },
-    notifications: { label: "通知与历史", detail: "本地历史可用；系统监听不可用", icon: "bell" },
+    notifications: { label: "通知与历史", detail: "系统通知、提醒调度与本地历史；监听能力受限", icon: "bell" },
     history: { label: "历史", detail: "本机活动记录与保留策略", icon: "history" },
     updates: { label: "更新", detail: "官方 stable 检查与 SHA-256 下载", icon: "download" },
-    automation: { label: "自动化", detail: "Unix 版本未移植", icon: "zap" },
-    plugins: { label: "插件", detail: "内置模块；原生 DLL 不可用", icon: "puzzle" },
+    automation: { label: "自动化", detail: "自启动、提醒、恢复点与数据插件已接入", icon: "zap" },
+    plugins: { label: "插件", detail: "本地数据插件；原生二进制能力取决于平台", icon: "puzzle" },
   };
 
-  const STATUS_LABELS = { supported: "可用", degraded: "受限", unavailable: "不可用" };
+  const STATUS_LABELS = { supported: "可用", degraded: "受限", "based-on-platform": "取决于平台", implemented: "已实现", unavailable: "不可用" };
+  const REMINDER_STATUS_LABELS = { scheduled: "已排程", snoozed: "已延后", fired: "已触发", cancelled: "已取消" };
+  const REMINDER_KIND_LABELS = { timed: "定时", tododue: "待办到期", focuscomplete: "专注完成", quick: "快捷", sedentary: "久坐" };
   const HISTORY_ICONS = {
     "app-started": "zap", "todo-completed": "check-square", "todo-created": "plus",
     "focus-completed": "timer", "focus-started": "play", "focus-stopped": "stop",
@@ -112,6 +130,48 @@
     if (typeof error === "string") return error;
     if (error && typeof error.message === "string") return error.message;
     return "操作失败，请重试";
+  }
+
+  function statusTone(status) {
+    if (status === "implemented") return "supported";
+    if (status === "based-on-platform") return "degraded";
+    return STATUS_LABELS[status] ? status : "degraded";
+  }
+
+  function formatBytes(bytes) {
+    if (bytes === null || bytes === undefined || !Number.isFinite(Number(bytes)) || Number(bytes) < 0) return "—";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let value = Number(bytes);
+    let index = 0;
+    while (value >= 1024 && index < units.length - 1) { value /= 1024; index += 1; }
+    return `${value >= 10 || index === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[index]}`;
+  }
+
+  function formatDateTime(value) {
+    if (value === null || value === undefined || value === "") return "—";
+    const date = new Date(typeof value === "number" ? value * 1000 : value);
+    if (Number.isNaN(date.getTime())) return "—";
+    return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(date);
+  }
+
+  function formatUptime(seconds) {
+    if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) return "—";
+    const total = Math.max(0, Math.floor(Number(seconds)));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    return days ? `${days} 天 ${hours} 小时` : hours ? `${hours} 小时 ${minutes} 分钟` : `${minutes} 分钟`;
+  }
+
+  function localDateTimeInput(timestamp = Date.now() / 1000) {
+    const date = new Date(Number(timestamp) * 1000);
+    if (Number.isNaN(date.getTime())) return "";
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  function pathBasename(path) {
+    if (!path) return "—";
+    return String(path).split(/[\\/]/).filter(Boolean).pop() || path;
   }
 
   async function safely(promise, successMessage) {
@@ -233,7 +293,13 @@
     }
     if (currentFocus()?.status !== "completed") state.completionHandled = false;
     if (!silent) toast("已刷新");
+    await refreshOverlayState();
     renderAll();
+  }
+
+  async function refreshOverlayState() {
+    try { state.overlays = await invoke("get_overlay_snapshot"); }
+    catch (error) { console.warn("浮层状态加载失败", error); }
   }
 
   async function loadServiceCatalogs() {
@@ -248,6 +314,7 @@
     state.quotas = quotas;
     state.media = media;
     renderServices();
+    renderOverlaySettings();
   }
 
   function renderAll() {
@@ -261,7 +328,330 @@
     renderServices();
     renderPlugins();
     renderSettings();
+    renderOverlaySettings();
+    renderAutostart();
+    renderNotifications();
+    renderPluginsRuntime();
+    renderRecoveryPoints();
+    renderSystemMetrics();
     renderCapabilities();
+  }
+
+  async function loadRuntime(key, loader, renderer) {
+    if (state.loading[key]) return;
+    state.loading[key] = true;
+    state.errors[key] = null;
+    renderer?.();
+    try {
+      await loader();
+      return true;
+    } catch (error) {
+      state.errors[key] = errorMessage(error);
+      return false;
+    } finally {
+      state.loading[key] = false;
+      renderer?.();
+    }
+  }
+
+  function loadAutostart() {
+    return loadRuntime("autostart", async () => {
+      state.runtime.autostart = await invoke("get_autostart_status");
+    }, renderAutostart);
+  }
+
+  function loadReminders() {
+    return Promise.all([
+      loadRuntime("reminders", async () => {
+        const reminders = await invoke("list_reminders");
+        state.runtime.reminders = reminders;
+        state.runtime.sedentaryReminder = reminders.find((item) => item.kind === "sedentary" && ["scheduled", "snoozed"].includes(item.status)) || null;
+      }, renderReminders),
+      loadRuntime("reminderScheduler", async () => {
+        state.runtime.reminderScheduler = await invoke("get_reminder_scheduler_status");
+      }, renderReminders),
+    ]).then((results) => results.every(Boolean));
+  }
+
+  function loadNotificationAccess() {
+    return loadRuntime("notificationAccess", async () => {
+      state.runtime.notificationAccess = await invoke("get_notification_access");
+    }, renderNotificationAccess);
+  }
+
+  function loadPlugins() {
+    return loadRuntime("plugins", async () => {
+      state.runtime.plugins = await invoke("list_plugins");
+    }, renderPluginsRuntime);
+  }
+
+  function loadRecoveryPoints() {
+    return loadRuntime("recoveryPoints", async () => {
+      state.runtime.recoveryPoints = await invoke("list_recovery_points");
+    }, renderRecoveryPoints);
+  }
+
+  function loadSystemMetrics() {
+    return Promise.all([
+      loadRuntime("systemSnapshot", async () => {
+        state.runtime.systemSnapshot = await invoke("get_system_snapshot");
+      }, renderSystemMetrics),
+      loadRuntime("batteryStatus", async () => {
+        state.runtime.batteryStatus = await invoke("get_battery_status");
+      }, renderSystemMetrics),
+      loadRuntime("bluetoothDevices", async () => {
+        state.runtime.bluetoothDevices = await invoke("get_bluetooth_devices");
+      }, renderBluetooth),
+    ]).then((results) => results.every(Boolean));
+  }
+
+  function loadSettingsSection(section) {
+    if (section === "general") return loadAutostart();
+    if (section === "notifications") return Promise.all([loadReminders(), loadNotificationAccess()]);
+    if (section === "modules") return loadPlugins();
+    if (section === "data") return loadRecoveryPoints();
+    if (section === "system") return loadSystemMetrics();
+    return Promise.resolve();
+  }
+
+  function renderAutostart() {
+    const input = $("#autostart-toggle");
+    const badge = $("#autostart-badge");
+    if (!input || !badge) return;
+    const status = state.runtime.autostart;
+    const error = state.errors.autostart;
+    if (error) {
+      input.disabled = true;
+      input.checked = false;
+      badge.className = "status-badge unavailable";
+      badge.textContent = "不可用";
+      $("#autostart-status").textContent = error;
+      $("#autostart-details").textContent = "无法读取或修改系统自启动项；可点击“刷新状态”重试。";
+      return;
+    }
+    if (!status) {
+      input.disabled = true;
+      badge.className = "status-badge degraded";
+      badge.textContent = state.loading.autostart ? "检测中" : "未读取";
+      $("#autostart-status").textContent = state.loading.autostart ? "正在读取系统注册状态…" : "尚未读取系统自启动状态。";
+      return;
+    }
+    const missingExecutable = status.registered && !status.enabled;
+    input.checked = Boolean(status.enabled);
+    input.disabled = Boolean(state.loading.autostart || state.busy.autostart);
+    badge.className = `status-badge ${status.enabled ? "supported" : missingExecutable ? "unavailable" : "degraded"}`;
+    badge.textContent = status.enabled ? "已启用" : missingExecutable ? "可执行文件丢失" : "未注册";
+    $("#autostart-status").textContent = status.enabled ? "系统自启动项已注册，可执行文件存在。" : missingExecutable ? "已注册，但记录的可执行文件不存在。" : "系统尚未注册登录启动项。";
+    $("#autostart-details").textContent = [status.entryPath ? `注册项：${status.entryPath}` : "", status.executable ? `可执行文件：${status.executable}` : "未记录可执行文件路径。"].filter(Boolean).join(" · ");
+  }
+
+  function renderNotificationAccess() {
+    const callout = $("#notification-access");
+    if (!callout) return;
+    const report = state.runtime.notificationAccess;
+    const error = state.errors.notificationAccess;
+    const badge = $("#notification-access-badge");
+    if (error || (report && !report.available)) {
+      callout.className = "capability-callout unavailable";
+      badge.className = "status-badge unavailable";
+      badge.textContent = "不可用";
+      $("#notification-access-title").textContent = "系统通知不可用";
+      $("#notification-access-message").textContent = error || report?.message || "当前平台没有可用的系统通知适配器。";
+      return;
+    }
+    if (!report) {
+      callout.className = "capability-callout degraded";
+      badge.className = "status-badge degraded";
+      badge.textContent = state.loading.notificationAccess ? "检测中" : "未读取";
+      $("#notification-access-title").textContent = "正在检测系统通知";
+      $("#notification-access-message").textContent = state.loading.notificationAccess ? "正在读取平台通知适配器…" : "尚未读取系统通知状态。";
+      return;
+    }
+    callout.className = "capability-callout supported";
+    badge.className = "status-badge supported";
+    badge.textContent = "可用";
+    $("#notification-access-title").textContent = "系统通知适配器可用";
+    $("#notification-access-message").textContent = `${report.message || "通知请求将被交给系统适配器。"}${report.realtimeLinux ? " Linux 实时通知通道已就绪。" : ""} 受理回执不代表系统已展示。`;
+  }
+
+  function renderNotifications() {
+    renderNotificationAccess();
+    renderReminders();
+    renderOsd();
+  }
+
+  function renderReminders() {
+    const list = $("#reminder-list");
+    if (!list) return;
+    const scheduler = state.runtime.reminderScheduler;
+    const schedulerError = state.errors.reminderScheduler;
+    $("#reminder-scheduler-status").textContent = schedulerError
+      ? `调度器状态不可用：${schedulerError}`
+      : scheduler
+        ? `${scheduler.running ? "运行中" : "已停止"} · 待处理 ${scheduler.pending} · 最近同步 ${formatDateTime(scheduler.lastSyncAt)}${scheduler.degraded ? ` · 降级：${scheduler.recovery}` : ""}${scheduler.lastError ? ` · 最近错误：${scheduler.lastError}` : ""}`
+        : state.loading.reminderScheduler ? "正在读取调度器状态…" : "尚未读取调度器状态。";
+    const reminders = state.runtime.reminders;
+    const error = state.errors.reminders;
+    if (error) list.innerHTML = `<div class="empty-state">${icon("alert")}<p>${escapeHtml(error)}</p></div>`;
+    else if (!reminders) list.innerHTML = `<div class="empty-state">${state.loading.reminders ? "正在读取提醒…" : "尚未读取提醒。"}</div>`;
+    else if (!reminders.length) list.innerHTML = `<div class="empty-state">${icon("bell")}<p>暂无提醒。可用快捷输入创建，例如“30分钟后 喝水”。</p></div>`;
+    else list.innerHTML = reminders.map((reminder) => {
+      const pending = ["scheduled", "snoozed"].includes(reminder.status);
+      const due = reminder.snoozeUntil || reminder.dueAt;
+      const repeat = reminder.repeatIntervalSeconds ? ` · 每 ${formatMinutes(reminder.repeatIntervalSeconds)} 重复` : "";
+      return `<article class="runtime-row"><div class="runtime-row-copy"><div class="runtime-row-title"><strong>${escapeHtml(reminder.title)}</strong><span class="status-badge ${reminder.status === "scheduled" ? "supported" : reminder.status === "cancelled" ? "unavailable" : "degraded"}">${REMINDER_STATUS_LABELS[reminder.status] || escapeHtml(reminder.status)}</span></div><span>${escapeHtml(REMINDER_KIND_LABELS[reminder.kind] || reminder.kind)} · ${formatDateTime(due)}${repeat}</span>${reminder.body ? `<p>${escapeHtml(reminder.body)}</p>` : ""}${reminder.lastError ? `<p class="error-text">最近错误：${escapeHtml(reminder.lastError)}</p>` : ""}</div>${pending ? `<div class="runtime-row-actions"><button class="button secondary" type="button" data-reminder-snooze="${escapeHtml(reminder.id)}">延后 5 分钟</button><button class="button danger" type="button" data-reminder-cancel="${escapeHtml(reminder.id)}">取消</button></div>` : ""}</article>`;
+    }).join("");
+    const sedentary = state.runtime.sedentaryReminder;
+    const toggle = $("#sedentary-toggle");
+    if (toggle) {
+      toggle.checked = Boolean(sedentary);
+      toggle.disabled = Boolean(state.loading.reminders || state.busy.sedentary);
+    }
+    const interval = $("#sedentary-interval");
+    if (interval && document.activeElement !== interval) interval.value = sedentary?.repeatIntervalSeconds ? sedentary.repeatIntervalSeconds / 60 : 45;
+    $("#sedentary-status").textContent = state.errors.reminders ? `久坐状态不可用：${state.errors.reminders}` : sedentary ? `已启用 · 下次提醒 ${formatDateTime(sedentary.snoozeUntil || sedentary.dueAt)}` : "未启用。启用后会按间隔持续创建提醒。";
+  }
+
+  function renderPluginsRuntime() {
+    const list = $("#plugin-list");
+    if (!list) return;
+    const plugins = state.runtime.plugins;
+    const error = state.errors.plugins;
+    if (error) list.innerHTML = `<div class="empty-state">${icon("alert")}<p>${escapeHtml(error)}</p></div>`;
+    else if (!plugins) list.innerHTML = `<div class="empty-state">${state.loading.plugins ? "正在读取数据插件…" : "尚未读取数据插件。"}</div>`;
+    else if (!plugins.length) list.innerHTML = `<div class="empty-state">${icon("puzzle")}<p>尚未安装本地数据插件。</p></div>`;
+    else list.innerHTML = plugins.map((plugin) => {
+      const manifest = plugin.manifest;
+      const views = Object.entries(manifest.views || {}).filter(([, blocks]) => Array.isArray(blocks) && blocks.length).map(([name, blocks]) => `${name} (${blocks.length})`).join(" · ") || "无视图";
+      const id = escapeHtml(manifest.id);
+      return `<article class="runtime-row"><div class="runtime-row-copy"><div class="runtime-row-title"><strong>${escapeHtml(manifest.name)}</strong><span class="status-badge ${plugin.enabled ? "supported" : "degraded"}">${plugin.enabled ? "已启用" : "已停用"}</span></div><span>${id} · v${escapeHtml(manifest.version)} · API ${escapeHtml(manifest.apiVersion)} · ${escapeHtml(views)}</span><p>${escapeHtml(manifest.description || "无描述")}</p></div><div class="runtime-row-actions"><label class="switch"><input type="checkbox" data-plugin-toggle="${id}" ${plugin.enabled ? "checked" : ""} ${state.busy[`plugin:${manifest.id}:toggle`] ? "disabled" : ""}><span></span></label><button class="button secondary" type="button" data-plugin-state="${id}">查看状态</button><button class="button danger" type="button" data-plugin-remove="${id}" ${state.busy[`plugin:${manifest.id}:remove`] ? "disabled" : ""}>移除</button></div></article>`;
+    }).join("");
+  }
+
+  function renderRecoveryPoints() {
+    const directory = $("#recovery-data-directory");
+    if (directory) directory.textContent = state.dataDirectory ? `数据目录：${state.dataDirectory}` : "尚未读取数据目录；创建恢复点前需要先连接本地核心。";
+    const list = $("#recovery-list");
+    if (!list) return;
+    const points = state.runtime.recoveryPoints;
+    const error = state.errors.recoveryPoints;
+    if (error) list.innerHTML = `<div class="empty-state">${icon("alert")}<p>${escapeHtml(error)}</p></div>`;
+    else if (!points) list.innerHTML = `<div class="empty-state">${state.loading.recoveryPoints ? "正在读取恢复点…" : "尚未读取恢复点。"}</div>`;
+    else if (!points.length) list.innerHTML = `<div class="empty-state">${icon("shield")}<p>暂无恢复点。创建一个设置快照后再试回滚。</p></div>`;
+    else list.innerHTML = points.map((point) => {
+      const executable = point.executable;
+      return `<article class="runtime-row"><div class="runtime-row-copy"><div class="runtime-row-title"><strong>${formatDateTime(point.createdAt)}</strong><span class="status-badge supported">设置快照</span></div><span>${escapeHtml(point.settings.targetPath)} · ${formatBytes(point.settings.sizeBytes)}</span><p><code title="${escapeHtml(point.settings.sha256)}">SHA-256 ${escapeHtml(point.settings.sha256.slice(0, 16))}…</code></p>${executable ? `<p>可执行文件：${escapeHtml(executable.path)} · ${formatBytes(executable.sizeBytes)} · <code title="${escapeHtml(executable.sha256)}">${escapeHtml(executable.sha256.slice(0, 16))}…</code></p>` : "<p>未包含可执行文件。</p>"}</div><div class="runtime-row-actions"><button class="button danger" type="button" data-recovery-rollback="${escapeHtml(point.id)}" ${state.busy[`recovery:${point.id}`] ? "disabled" : ""}>回滚到此点</button></div></article>`;
+    }).join("");
+  }
+
+  function renderSystemMetrics() {
+    const snapshot = state.runtime.systemSnapshot;
+    const error = state.errors.systemSnapshot;
+    $("#system-cpu").textContent = snapshot?.cpuUsagePercent === null || snapshot?.cpuUsagePercent === undefined ? "—" : `${snapshot.cpuUsagePercent.toFixed(1)}%`;
+    $("#system-memory").textContent = snapshot?.memoryUsedBytes === null || snapshot?.memoryUsedBytes === undefined ? "—" : formatBytes(snapshot.memoryUsedBytes);
+    $("#system-memory-detail").textContent = snapshot?.memoryTotalBytes ? `共 ${formatBytes(snapshot.memoryTotalBytes)}` : "总量未知";
+    $("#system-uptime").textContent = formatUptime(snapshot?.uptimeSeconds);
+    $("#system-collected").textContent = snapshot ? `采样 ${formatDateTime(snapshot.collectedAt)}` : "—";
+    $("#system-adapter").textContent = snapshot?.adapter || (error ? "不可用" : "检测中");
+    $("#system-status").textContent = error || snapshot?.message || (snapshot ? `指标来自 ${snapshot.adapter}；未报告的值保持为空。` : state.loading.systemSnapshot ? "正在读取系统指标…" : "尚未读取系统指标。");
+    $("#system-status").className = `settings-note${error || snapshot?.availability === "unavailable" ? " error-text" : ""}`;
+    const disks = snapshot?.disks || [];
+    $("#disk-list").innerHTML = error ? `<div class="empty-state">${escapeHtml(error)}</div>` : disks.length ? disks.map((disk) => `<div class="runtime-row"><div class="runtime-row-copy"><strong>${escapeHtml(disk.name)} · ${escapeHtml(disk.mountPoint)}</strong><span>${escapeHtml(disk.fileSystem)} · 已用 ${formatBytes(Math.max(0, Number(disk.totalBytes) - Number(disk.availableBytes)))} / ${formatBytes(disk.totalBytes)} · 可用 ${formatBytes(disk.availableBytes)}${disk.removable ? " · 可移动" : ""}${disk.readOnly ? " · 只读" : ""}</span></div></div>`).join("") : `<div class="empty-state">${snapshot ? "适配器未报告磁盘。" : "—"}</div>`;
+    const networks = snapshot?.networks || [];
+    $("#network-list").innerHTML = error ? `<div class="empty-state">${escapeHtml(error)}</div>` : networks.length ? networks.map((network) => `<div class="runtime-row"><div class="runtime-row-copy"><strong>${escapeHtml(network.name)}</strong><span>↓ ${network.receivedBytesPerSecond === null ? "—" : `${formatBytes(network.receivedBytesPerSecond)}/s`} · ↑ ${network.transmittedBytesPerSecond === null ? "—" : `${formatBytes(network.transmittedBytesPerSecond)}/s`}</span></div></div>`).join("") : `<div class="empty-state">${snapshot ? "适配器未报告网络接口。" : "—"}</div>`;
+    renderBattery(snapshot?.battery);
+    renderBluetooth();
+  }
+
+  function renderBattery(fallback) {
+    const battery = state.runtime.batteryStatus || fallback;
+    const error = state.errors.batteryStatus;
+    const unavailable = error || !battery || battery.availability === "unavailable";
+    $("#battery-percent").textContent = unavailable || battery?.percent === null || battery?.percent === undefined ? "—" : `${battery.percent}%`;
+    $("#battery-charging").textContent = unavailable || battery?.charging === null || battery?.charging === undefined ? "—" : battery.charging ? "充电中" : "未充电";
+    $("#battery-power").textContent = unavailable || battery?.externalPower === null || battery?.externalPower === undefined ? "—" : battery.externalPower ? "已接入" : "电池供电";
+    $("#battery-badge").className = `status-badge ${unavailable ? "unavailable" : battery.availability === "degraded" ? "degraded" : "supported"}`;
+    $("#battery-badge").textContent = unavailable ? "不可用" : battery.availability === "degraded" ? "受限" : "可用";
+    $("#battery-status").textContent = error || battery?.message || (battery ? `来源：${battery.source}` : state.loading.batteryStatus ? "正在读取电池…" : "尚未读取电池。");
+  }
+
+  function renderBluetooth() {
+    const list = $("#bluetooth-list");
+    if (!list) return;
+    const devices = state.runtime.bluetoothDevices;
+    const error = state.errors.bluetoothDevices;
+    $("#bluetooth-status").textContent = error || (devices ? `枚举到 ${devices.length} 个已配对或已知设备；连接结果由系统适配器返回。` : state.loading.bluetoothDevices ? "正在检测蓝牙适配器…" : "尚未读取蓝牙设备。");
+    $("#bluetooth-status").className = `settings-note${error ? " error-text" : ""}`;
+    if (error) list.innerHTML = `<div class="empty-state">${icon("alert")}<p>${escapeHtml(error)}</p></div>`;
+    else if (!devices) list.innerHTML = `<div class="empty-state">${state.loading.bluetoothDevices ? "正在读取蓝牙设备…" : "尚未读取蓝牙设备。"}</div>`;
+    else if (!devices.length) list.innerHTML = `<div class="empty-state">没有已配对或已知蓝牙设备。</div>`;
+    else list.innerHTML = devices.map((device) => `<article class="runtime-row"><div class="runtime-row-copy"><div class="runtime-row-title"><strong>${escapeHtml(device.name || "未命名设备")}</strong><span class="status-badge ${device.connected ? "supported" : "degraded"}">${device.connected ? "已连接" : "未连接"}</span></div><span>${escapeHtml(device.address)} · ${device.paired === null || device.paired === undefined ? "配对状态未知" : device.paired ? "已配对" : "未配对"} · 电量 ${device.batteryPercent === null || device.batteryPercent === undefined ? "未知" : `${device.batteryPercent}%`}</span></div><div class="runtime-row-actions">${device.connected ? "" : `<button class="button secondary" type="button" data-bluetooth-connect="${escapeHtml(device.address)}" ${state.busy[`bluetooth:${device.address}`] ? "disabled" : ""}>连接</button>`}</div></article>`).join("");
+  }
+
+  function renderOsd() {
+    const badge = $("#osd-badge");
+    if (!badge) return;
+    const snapshot = state.overlays;
+    const available = Boolean(snapshot?.platform?.available);
+    const capability = state.capabilities?.items?.find((item) => item.id === "osd");
+    badge.className = `status-badge ${available ? "supported" : snapshot ? "unavailable" : "degraded"}`;
+    badge.textContent = available ? "可用" : snapshot ? "不可用" : "检测中";
+    $("#osd-status").textContent = snapshot ? available ? `浮层后端：${snapshot.platform.backend}。${capability?.detail || "OSD 命令已就绪。"}` : `不可用：${snapshot.platform.notes?.join("；") || "当前会话没有可用的图形浮层。"}${capability?.detail ? ` ${capability.detail}` : ""}` : "正在读取浮层能力…";
+    $("#osd-test").disabled = !available || Boolean(state.busy.osd);
+  }
+
+  function renderOverlaySettings() {
+    if (!state.overlays) return;
+    const snapshot = state.overlays;
+    const config = snapshot.state.config;
+    const runtime = snapshot.state.runtime;
+    const statusLabels = { disabled: "已禁用", hidden: "已隐藏", visible: "显示中", starting: "启动中", unsupported: "平台不可用", error: "错误", unknown: "未知" };
+    const visibleState = !config.island.enabled ? "disabled" : runtime.visible ? "visible" : "hidden";
+    const status = $("#overlay-status");
+    if (status) status.textContent = `状态：${statusLabels[visibleState] || visibleState} · 后端：${snapshot.platform.backend} · 显示器 ${snapshot.monitors.length} · 组件 ${snapshot.state.placements.length} · 配置修订 ${snapshot.revision}。${snapshot.platform.notes?.join("；") || ""}`;
+    const display = $("#overlay-display");
+    if (display) {
+      const selected = config.island.displayId || "";
+      const monitorKey = snapshot.monitors.map((item) => item.id).join("|");
+      if (display.dataset.monitorKey !== monitorKey) {
+        const options = ['<option value="">自动（主显示器）</option>'];
+        for (const item of snapshot.monitors) options.push(`<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}${item.primary ? " · 主显示器" : ""}</option>`);
+        display.innerHTML = options.join("");
+        display.dataset.monitorKey = monitorKey;
+      }
+      if (document.activeElement !== display) display.value = selected;
+    }
+    $$("[data-overlay]").forEach((input) => {
+      if (document.activeElement === input) return;
+      const value = getPath(config, input.dataset.overlay);
+      if (input.type === "checkbox") input.checked = Boolean(value);
+      else input.value = value ?? "";
+    });
+    const placements = $("#overlay-placements");
+    if (placements && placements.dataset.revision !== String(snapshot.revision)) {
+      placements.dataset.revision = String(snapshot.revision);
+      placements.innerHTML = snapshot.state.placements.length ? snapshot.state.placements.map((placement) => {
+        const name = state.widgets.find((item) => item.id === placement.widgetType)?.name || placement.widgetType;
+        const label = snapshot.monitors.find((item) => item.id === placement.monitor)?.label || placement.monitor;
+        return `<div class="overlay-placement"><div><strong>${escapeHtml(name)}</strong><span>${escapeHtml(label)} · ${Math.round(placement.width)}×${Math.round(placement.height)} · x ${Math.round(placement.x)}, y ${Math.round(placement.y)}</span></div><button class="button secondary" data-overlay-configure="${escapeHtml(placement.id)}" type="button">配置</button></div>`;
+      }).join("") : '<div class="empty-state">尚未放置组件；打开桌面编辑后可从目录添加。</div>';
+    }
+    const components = $("#overlay-components");
+    if (components && components.dataset.revision !== String(snapshot.revision)) {
+      const labels = { music: "音乐", lyrics: "歌词", todos: "待办", focus: "专注", notifications: "通知" };
+      const enabled = config.island?.components || [];
+      components.dataset.revision = String(snapshot.revision);
+      components.innerHTML = Object.entries(labels).map(([id, label]) => `<button class="button ${enabled.includes(id) ? "primary" : "secondary"}" data-island-component="${id}" type="button">${label}</button>`).join("");
+    }
+  }
+
+  async function updateOverlay(path, value) {
+    try {
+      const patch = {};
+      setPath(patch, path, value);
+      state.overlays = await invoke("update_overlay_config", { patch, expectedRevision: state.overlays?.revision });
+      renderOverlaySettings();
+    } catch (error) { renderOverlaySettings(); toast(errorMessage(error), "error"); }
   }
 
   function renderNavigation() {
@@ -442,12 +832,13 @@
 
   function renderPlugins() {
     const capabilities = state.capabilities?.items || [];
-    const unavailable = ["music", "automation", "plugins"];
+    const unavailable = ["music"];
     $("#plugin-grid").innerHTML = Object.entries(MODULES).filter(([id]) => !["core", "appearance", "notifications", "updates", "history"].includes(id)).map(([id, module]) => {
       const enabled = state.settings?.modules?.[id] !== false;
-      const status = unavailable.includes(id) ? "unavailable" : enabled ? "supported" : "degraded";
+      const status = id === "automation" ? "degraded" : unavailable.includes(id) ? "unavailable" : enabled ? "supported" : "degraded";
       const capability = capabilities.find((item) => id === "plugins" ? item.id === "plugins_native" : item.id === id);
-      return `<article class="plugin-card glass"><div class="plugin-top"><div class="plugin-icon">${icon(module.icon)}</div><span class="status-badge ${status}">${status === "unavailable" ? "平台不可用" : enabled ? STATUS_LABELS[status] : "已停用"}</span></div><h2>${escapeHtml(module.label)}</h2><p>${escapeHtml(id === "plugins" ? "内置模块可管理；Windows 原生 DLL 加载器未移植。" : module.detail)}</p><div class="plugin-footer"><span>${escapeHtml(capability?.detail || module.detail)}</span><button class="text-button" data-plugin-go="${id === "plugins" ? "settings" : id === "music" ? "settings" : id}">${id === "music" || id === "plugins" ? "查看说明" : "打开"}</button></div></article>`;
+      const description = id === "plugins" ? "本地数据插件可安装、启停与移除；原生 DLL 加载器不可用。" : id === "automation" ? "自启动、提醒、恢复点与数据插件已接入；自动设备事件仍受平台 API 限制。" : module.detail;
+      return `<article class="plugin-card glass"><div class="plugin-top"><div class="plugin-icon">${icon(module.icon)}</div><span class="status-badge ${status}">${!enabled ? "已停用" : status === "unavailable" ? "平台不可用" : STATUS_LABELS[status]}</span></div><h2>${escapeHtml(module.label)}</h2><p>${escapeHtml(description)}</p><div class="plugin-footer"><span>${escapeHtml(capability?.detail || module.detail)}</span><button class="text-button" data-plugin-go="${id === "plugins" ? "settings" : id === "music" ? "settings" : id}">${id === "music" || id === "plugins" ? "查看说明" : "打开"}</button></div></article>`;
     }).join("");
   }
 
@@ -471,7 +862,7 @@
   function renderCapabilities() {
     if (!state.capabilities) return;
     $("#capability-table").innerHTML = `<div class="capability-row header"><strong>能力</strong><strong>状态</strong><strong>说明</strong></div>${state.capabilities.items.map((item) => `
-      <div class="capability-row"><strong>${escapeHtml(item.label)}</strong><span class="status-badge ${item.status}">${STATUS_LABELS[item.status] || item.status}</span><p>${escapeHtml(item.detail)}</p></div>`).join("")}`;
+      <div class="capability-row"><strong>${escapeHtml(item.label)}</strong><span class="status-badge ${statusTone(item.status)}">${STATUS_LABELS[item.status] || item.status}</span><p>${escapeHtml(item.detail)}</p></div>`).join("")}`;
   }
 
   function renderServices() {
@@ -523,6 +914,7 @@
     state.settingsSection = section;
     $$(".settings-nav button").forEach((button) => button.classList.toggle("active", button.dataset.section === section));
     $$(".settings-section").forEach((element) => element.classList.toggle("active", element.dataset.settingsSection === section));
+    loadSettingsSection(section).catch((error) => toast(errorMessage(error), "error"));
   }
 
   async function updateSetting(path, value) {
@@ -536,6 +928,8 @@
       $("#save-status").className = "save-status";
       $("#save-status").innerHTML = '<span class="pulse-dot"></span>已保存';
       renderAll();
+      await refreshOverlayState();
+      renderOverlaySettings();
       return settings;
     } catch (error) {
       $("#save-status").className = "save-status error";
@@ -733,6 +1127,286 @@
     }
   }
 
+  function setBusy(key, value) {
+    if (value) state.busy[key] = true;
+    else delete state.busy[key];
+  }
+
+  async function changeAutostart(enabled) {
+    if (state.busy.autostart) return;
+    setBusy("autostart", true);
+    renderAutostart();
+    try {
+      const status = await invoke("set_autostart", { enabled });
+      state.runtime.autostart = status;
+      state.errors.autostart = null;
+      try { await updateSetting("startup.launch_at_login", status.enabled); } catch (_) {}
+      toast(status.enabled ? "系统自启动已启用" : "系统自启动已停用");
+    } catch (error) {
+      state.errors.autostart = errorMessage(error);
+      toast(`自启动操作失败：${errorMessage(error)}`, "error");
+    } finally {
+      setBusy("autostart", false);
+      renderAutostart();
+    }
+  }
+
+  async function submitQuickReminder(text, clearInput = true) {
+    const value = text.trim();
+    if (!value) { toast("请输入提醒内容", "error"); return false; }
+    if (state.busy.quickReminder) return false;
+    setBusy("quickReminder", true);
+    try {
+      const reminder = await invoke("schedule_quick_reminder", { request: { text: value } });
+      if (clearInput) $("#quick-reminder-text").value = "";
+      toast(`提醒已创建：${reminder.title} · ${formatDateTime(reminder.snoozeUntil || reminder.dueAt)}`);
+      await loadReminders();
+      return true;
+    } catch (error) {
+      toast(`创建提醒失败：${errorMessage(error)}`, "error");
+      return false;
+    } finally {
+      setBusy("quickReminder", false);
+    }
+  }
+
+  async function submitReminder(event) {
+    event.preventDefault();
+    if (state.busy.reminder) return;
+    const due = $("#reminder-due").value;
+    const repeatUntil = $("#reminder-repeat-until").value;
+    const dueDate = new Date(due);
+    if (!due || Number.isNaN(dueDate.getTime())) { toast("请选择有效的提醒时间", "error"); return; }
+    const repeat = Number($("#reminder-repeat").value);
+    if ($("#reminder-repeat").value && (!Number.isInteger(repeat) || repeat < 1 || repeat > 2592000)) { toast("重复间隔需为 1–2592000 秒", "error"); return; }
+    const request = {
+      title: $("#reminder-title").value.trim(),
+      body: $("#reminder-body").value.trim(),
+      dueAt: dueDate.toISOString(),
+      repeatIntervalSeconds: $("#reminder-repeat").value ? repeat : null,
+      repeatUntil: repeatUntil ? new Date(repeatUntil).toISOString() : null,
+    };
+    if (!request.title) { toast("请输入提醒标题", "error"); return; }
+    setBusy("reminder", true);
+    try {
+      await invoke("schedule_reminder", { request });
+      $("#reminder-form").reset();
+      $("#reminder-due").value = localDateTimeInput(Date.now() / 1000 + 300);
+      toast("提醒已创建");
+      await loadReminders();
+    } catch (error) {
+      toast(`创建提醒失败：${errorMessage(error)}`, "error");
+    } finally {
+      setBusy("reminder", false);
+    }
+  }
+
+  async function runReminderTick() {
+    if (state.busy.reminderTick) return;
+    setBusy("reminderTick", true);
+    try {
+      const result = await invoke("tick_reminders");
+      const confirmed = result.results.filter((item) => item.deliveryConfirmed).length;
+      toast(`调度器已运行：尝试 ${result.attempted}，受理 ${result.accepted}，失败 ${result.failed}，确认展示 ${confirmed}`);
+      await loadReminders();
+    } catch (error) {
+      toast(`调度器运行失败：${errorMessage(error)}`, "error");
+    } finally {
+      setBusy("reminderTick", false);
+    }
+  }
+
+  async function changeSedentary(enabled) {
+    if (state.busy.sedentary) return;
+    const intervalMinutes = Number($("#sedentary-interval").value);
+    if (!Number.isInteger(intervalMinutes) || intervalMinutes < 5 || intervalMinutes > 720) { toast("久坐提醒间隔需为 5–720 分钟", "error"); return; }
+    setBusy("sedentary", true);
+    renderReminders();
+    try {
+      const reminder = await invoke("set_sedentary_reminder", { request: { enabled, intervalMinutes } });
+      state.runtime.sedentaryReminder = reminder;
+      toast(enabled ? "久坐提醒已启用" : "久坐提醒已停用");
+      await loadReminders();
+    } catch (error) {
+      toast(`久坐提醒操作失败：${errorMessage(error)}`, "error");
+    } finally {
+      setBusy("sedentary", false);
+      renderReminders();
+    }
+  }
+
+  async function reminderAction(event) {
+    const snoozeButton = event.target.closest("[data-reminder-snooze]");
+    const cancelButton = event.target.closest("[data-reminder-cancel]");
+    const button = snoozeButton || cancelButton;
+    if (!button) return;
+    const id = snoozeButton?.dataset.reminderSnooze || cancelButton.dataset.reminderCancel;
+    if (snoozeButton) {
+      setBusy(`reminder:${id}`, true);
+      renderReminders();
+      try {
+        await invoke("snooze_reminder", { request: { id, minutes: 5 } });
+        toast("提醒已延后 5 分钟");
+        await loadReminders();
+      } catch (error) { toast(`延后失败：${errorMessage(error)}`, "error"); }
+      finally { setBusy(`reminder:${id}`, false); renderReminders(); }
+      return;
+    }
+    const confirmed = await askConfirm("取消提醒", "确定取消这条提醒吗？已触发的提醒不能取消。", "取消提醒");
+    if (!confirmed) return;
+    setBusy(`reminder:${id}`, true);
+    renderReminders();
+    try {
+      await invoke("cancel_reminder", { id });
+      toast("提醒已取消");
+      await loadReminders();
+    } catch (error) { toast(`取消失败：${errorMessage(error)}`, "error"); }
+    finally { setBusy(`reminder:${id}`, false); renderReminders(); }
+  }
+
+  async function postTestNotification(title, body) {
+    if (state.busy.notification) return null;
+    setBusy("notification", true);
+    try {
+      const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `notification-${Date.now()}`;
+      const receipt = await invoke("post_local_notification", { request: { id, title, body } });
+      await loadNotificationAccess();
+      return receipt;
+    } catch (error) {
+      toast(`通知发送失败：${errorMessage(error)}`, "error");
+      await loadNotificationAccess();
+      return null;
+    } finally {
+      setBusy("notification", false);
+    }
+  }
+
+  async function testOsd() {
+    if (state.busy.osd) return;
+    const text = $("#osd-text").value.trim();
+    const durationMs = Number($("#osd-duration").value);
+    if (!text) { toast("OSD 文本不能为空", "error"); return; }
+    if (!Number.isFinite(durationMs) || durationMs < 250 || durationMs > 30000) { toast("OSD 时长需为 250–30000 毫秒", "error"); return; }
+    setBusy("osd", true);
+    renderOsd();
+    try {
+      await invoke("show_osd", { request: { text, icon: "info", durationMs } });
+      toast("OSD 已提交给应用内浮层");
+    } catch (error) { toast(`OSD 不可用：${errorMessage(error)}`, "error"); }
+    finally { setBusy("osd", false); renderOsd(); }
+  }
+
+  async function installPlugin() {
+    const source = await askText({ title: "安装本地数据插件", description: "输入包含 manifest.json 与 state.json 的目录。Rust 只复制声明式数据，不执行脚本。", confirmText: "安装" });
+    if (!source) return;
+    if (state.busy.pluginInstall) return;
+    setBusy("pluginInstall", true);
+    $("#plugin-install").disabled = true;
+    try {
+      await invoke("install_plugin", { source });
+      toast("本地数据插件已安装并启用");
+      await loadPlugins();
+    } catch (error) { toast(`插件安装失败：${errorMessage(error)}`, "error"); }
+    finally { setBusy("pluginInstall", false); $("#plugin-install").disabled = false; }
+  }
+
+  async function togglePlugin(id, enabled) {
+    if (state.busy[`plugin:${id}:toggle`]) return;
+    setBusy(`plugin:${id}:toggle`, true);
+    renderPluginsRuntime();
+    try {
+      await invoke("set_plugin_enabled", { id, enabled });
+      toast(enabled ? "插件已启用" : "插件已停用");
+      await loadPlugins();
+    } catch (error) { toast(`插件状态修改失败：${errorMessage(error)}`, "error"); }
+    finally { setBusy(`plugin:${id}:toggle`, false); renderPluginsRuntime(); }
+  }
+
+  async function showPluginState(id) {
+    try {
+      const pluginState = await invoke("get_plugin_state", { id });
+      $("#plugin-state-title").textContent = `插件状态 · ${id}`;
+      $("#plugin-state-content").textContent = JSON.stringify(pluginState, null, 2);
+      $("#plugin-state-dialog").showModal();
+    } catch (error) { toast(`读取插件状态失败：${errorMessage(error)}`, "error"); }
+  }
+
+  async function removePlugin(id) {
+    const confirmed = await askConfirm("移除插件", `确定移除本地数据插件“${id}”吗？该操作会删除已安装的数据副本。`, "移除插件");
+    if (!confirmed || state.busy[`plugin:${id}:remove`]) return;
+    setBusy(`plugin:${id}:remove`, true);
+    renderPluginsRuntime();
+    try {
+      await invoke("remove_plugin", { id });
+      toast("插件已移除");
+      await loadPlugins();
+    } catch (error) { toast(`插件移除失败：${errorMessage(error)}`, "error"); }
+    finally { setBusy(`plugin:${id}:remove`, false); renderPluginsRuntime(); }
+  }
+
+  async function createRecoveryPoint() {
+    if (!state.dataDirectory) { toast("尚未读取数据目录，无法创建恢复点", "error"); return; }
+    if (state.busy.recoveryCreate) return;
+    const executablePath = $("#recovery-executable-path").value.trim() || null;
+    setBusy("recoveryCreate", true);
+    $("#recovery-create").disabled = true;
+    try {
+      const point = await invoke("create_recovery_point", { settingsPath: `${state.dataDirectory.replace(/[\\/]$/, "")}/settings.json`, executablePath });
+      toast(`恢复点已创建：${formatDateTime(point.createdAt)}`);
+      await loadRecoveryPoints();
+    } catch (error) { toast(`创建恢复点失败：${errorMessage(error)}`, "error"); }
+    finally { setBusy("recoveryCreate", false); $("#recovery-create").disabled = false; }
+  }
+
+  async function rollbackRecoveryPoint(id) {
+    const point = state.runtime.recoveryPoints?.find((item) => item.id === id);
+    if (!point || state.busy[`recovery:${id}`]) return;
+    const confirmed = await askConfirm("回滚恢复点", `将恢复 ${point.settings.targetPath}${point.executable ? ` 与 ${point.executable.path}` : ""}。当前目标会先自动备份，此操作不可撤销。`, "确认回滚");
+    if (!confirmed) return;
+    setBusy(`recovery:${id}`, true);
+    renderRecoveryPoints();
+    try {
+      await invoke("rollback_recovery_point", { id, settingsPath: point.settings.targetPath, executablePath: point.executable?.path || null });
+      toast("恢复点已回滚");
+      await Promise.all([refresh().catch((error) => toast(`设置刷新失败：${errorMessage(error)}`, "error")), loadRecoveryPoints()]);
+    } catch (error) { toast(`回滚失败：${errorMessage(error)}`, "error"); }
+    finally { setBusy(`recovery:${id}`, false); renderRecoveryPoints(); }
+  }
+
+  async function connectBluetooth(address) {
+    if (state.busy[`bluetooth:${address}`]) return;
+    setBusy(`bluetooth:${address}`, true);
+    renderBluetooth();
+    try {
+      const result = await invoke("connect_bluetooth_device", { address });
+      if (!result.connected) throw new Error("系统适配器未确认连接成功");
+      const device = state.runtime.bluetoothDevices?.find((item) => item.address === address);
+      let note = "系统通知不可用，未发送连接提醒。";
+      try {
+        const access = await invoke("get_notification_access");
+        state.runtime.notificationAccess = access;
+        if (access.available) {
+          const receipt = await invoke("post_local_notification", { request: { id: `bluetooth-${Date.now()}`, title: "蓝牙设备已连接", body: device?.name ? `${device.name} 已连接。` : `${address} 已连接。` } });
+          note = receipt.deliveryConfirmed ? "连接提醒已确认展示。" : "连接提醒已被系统受理，展示未确认。";
+        } else note = `连接成功，但通知不可用：${access.message}`;
+      } catch (error) { note = `连接成功，但连接提醒发送失败：${errorMessage(error)}`; }
+      toast(`已连接 ${device?.name || address}；${note}`, note.includes("失败") || note.includes("不可用") ? "info" : "success");
+      await Promise.all([loadNotificationAccess(), loadSystemMetrics()]);
+    } catch (error) { toast(`蓝牙连接失败：${errorMessage(error)}`, "error"); }
+    finally { setBusy(`bluetooth:${address}`, false); renderBluetooth(); }
+  }
+
+  async function testBluetoothReminder() {
+    const receipt = await postTestNotification("蓝牙连接提醒测试", "这是一条通知通道测试，不代表任何设备已连接。");
+    if (receipt) toast(receipt.deliveryConfirmed ? "连接提醒测试已确认展示" : "连接提醒测试已被系统受理，展示未确认", receipt.deliveryConfirmed ? "success" : "info");
+  }
+
+  function runtimeTick() {
+    if (document.hidden || state.view !== "settings") return;
+    if (state.settingsSection === "system") loadSystemMetrics().catch(console.warn);
+    if (state.settingsSection === "notifications") loadReminders().catch(console.warn);
+  }
+
   function bindEvents() {
     $$(".nav-item").forEach((button) => button.addEventListener("click", () => go(button.dataset.view)));
     $$("[data-go]").forEach((button) => button.addEventListener("click", () => go(button.dataset.go)));
@@ -765,12 +1439,91 @@
       try { await invoke("focus_stop"); await refresh(); toast("计时已停止"); } catch (error) { toast(errorMessage(error), "error"); }
     });
     $$(".settings-nav button").forEach((button) => button.addEventListener("click", () => selectSettingsSection(button.dataset.section)));
+    $("#autostart-toggle").addEventListener("change", (event) => changeAutostart(event.target.checked));
+    $("#autostart-refresh").addEventListener("click", () => loadAutostart().then((ok) => toast(ok ? "自启动状态已刷新" : state.errors.autostart, ok ? "success" : "error")));
+    $("#notification-test").addEventListener("click", async () => {
+      const receipt = await postTestNotification("Neko 通知测试", "这是一条来自控制中心的真实系统通知测试。");
+      if (receipt) toast(receipt.deliveryConfirmed ? "测试通知已确认展示" : "测试通知已被系统受理，展示未确认", receipt.deliveryConfirmed ? "success" : "info");
+    });
+    $("#notification-refresh").addEventListener("click", () => Promise.all([loadReminders(), loadNotificationAccess()]).then((results) => toast(results.every(Boolean) ? "提醒与通知状态已刷新" : state.errors.reminders || state.errors.reminderScheduler || state.errors.notificationAccess, results.every(Boolean) ? "success" : "error")));
+    $("#quick-reminder-form").addEventListener("submit", (event) => { event.preventDefault(); submitQuickReminder($("#quick-reminder-text").value); });
+    $("#quick-reminder-test").addEventListener("click", () => submitQuickReminder("5秒后 Neko 提醒测试", false));
+    $("#reminder-form").addEventListener("submit", submitReminder);
+    $("#reminder-list").addEventListener("click", reminderAction);
+    $("#sedentary-toggle").addEventListener("change", (event) => changeSedentary(event.target.checked));
+    $("#sedentary-apply").addEventListener("click", () => changeSedentary($("#sedentary-toggle").checked));
+    $("#osd-test").addEventListener("click", testOsd);
+    $("#plugin-install").addEventListener("click", installPlugin);
+    $("#plugin-refresh").addEventListener("click", () => loadPlugins().then((ok) => toast(ok ? "插件列表已刷新" : state.errors.plugins, ok ? "success" : "error")));
+    $("#plugin-list").addEventListener("change", (event) => {
+      const input = event.target.closest("[data-plugin-toggle]");
+      if (input) togglePlugin(input.dataset.pluginToggle, input.checked);
+    });
+    $("#plugin-list").addEventListener("click", (event) => {
+      const stateButton = event.target.closest("[data-plugin-state]");
+      const removeButton = event.target.closest("[data-plugin-remove]");
+      if (stateButton) showPluginState(stateButton.dataset.pluginState);
+      if (removeButton) removePlugin(removeButton.dataset.pluginRemove);
+    });
+    $("#system-refresh").addEventListener("click", () => loadSystemMetrics().then((ok) => toast(ok ? "系统指标已刷新" : state.errors.systemSnapshot || state.errors.batteryStatus || state.errors.bluetoothDevices, ok ? "success" : "error")));
+    $("#bluetooth-list").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-bluetooth-connect]");
+      if (button) connectBluetooth(button.dataset.bluetoothConnect);
+    });
+    $("#bluetooth-reminder-test").addEventListener("click", testBluetoothReminder);
+    $("#recovery-create").addEventListener("click", createRecoveryPoint);
+    $("#recovery-refresh").addEventListener("click", () => loadRecoveryPoints().then((ok) => toast(ok ? "恢复点列表已刷新" : state.errors.recoveryPoints, ok ? "success" : "error")));
+    $("#recovery-list").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-recovery-rollback]");
+      if (button) rollbackRecoveryPoint(button.dataset.recoveryRollback);
+    });
     $$("[data-setting]").forEach((input) => input.addEventListener("change", async () => {
       const path = input.dataset.setting;
       let value = input.type === "checkbox" ? input.checked : input.value;
       if (input.type === "number" || input.type === "range") value = Number(value);
       try { await updateSetting(path, value); } catch (_) {}
     }));
+    $$("[data-overlay]").forEach((input) => input.addEventListener("change", async () => {
+      let value = input.type === "checkbox" ? input.checked : input.value;
+      if (input.type === "number" || input.type === "range") value = Number(value);
+      await updateOverlay(input.dataset.overlay, value);
+    }));
+    $("#overlay-placements")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-overlay-configure]");
+      if (button) invoke("open_widget_input", { id: button.dataset.overlayConfigure }).catch((error) => toast(errorMessage(error), "error"));
+    });
+    $("#overlay-components")?.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-island-component]");
+      if (!button) return;
+      const id = button.dataset.islandComponent;
+      const components = [...(state.settings?.island?.components || [])];
+      const index = components.indexOf(id);
+      if (index >= 0) {
+        if (components.length === 1) { toast("至少保留一个灵动岛轮播组件", "error"); return; }
+        components.splice(index, 1);
+      }
+      else components.push(id);
+      try { await updateSetting("island.components", components); }
+      catch (error) { toast(errorMessage(error), "error"); }
+    });
+    $("#overlay-show")?.addEventListener("click", async () => {
+      try {
+        if (state.settings?.island?.enabled === false) await updateSetting("island.enabled", true);
+        state.overlays = await invoke("set_overlay_visibility", { visible: true });
+        renderOverlaySettings();
+      }
+      catch (error) { toast(errorMessage(error), "error"); }
+    });
+    $("#overlay-hide")?.addEventListener("click", async () => {
+      try { state.overlays = await invoke("set_overlay_visibility", { visible: false }); renderOverlaySettings(); }
+      catch (error) { toast(errorMessage(error), "error"); }
+    });
+    $("#overlay-refresh-monitors")?.addEventListener("click", async () => {
+      try { state.overlays = await invoke("refresh_overlay_monitors"); renderOverlaySettings(); toast("显示器已刷新"); }
+      catch (error) { toast(errorMessage(error), "error"); }
+    });
+    $("#overlay-edit-desktop")?.addEventListener("click", () => updateOverlay("desktop", { enabled: true, editMode: true }));
+    $("#overlay-finish-desktop")?.addEventListener("click", () => updateOverlay("desktop", { editMode: false }));
     $("#module-settings").addEventListener("change", async (event) => {
       const input = event.target.closest("[data-module]");
       if (!input) return;
@@ -814,7 +1567,8 @@
       const button = event.target.closest("[data-plugin-go]");
       if (!button) return;
       const target = button.dataset.pluginGo;
-      go(target === "music" ? "settings" : target, target === "music" ? "lyrics-music" : target === "automation" ? "capabilities" : undefined);
+      const section = target === "music" ? "lyrics-music" : target === "automation" ? "notifications" : target === "plugins" ? "modules" : undefined;
+      go(target === "music" || target === "plugins" ? "settings" : target, section);
     });
     $("#export-settings-button").addEventListener("click", async () => {
       const path = await askText({ title: "导出设置", description: "输入目标 JSON 文件路径；留空则导出到数据目录的 exports 文件夹。", value: "", confirmText: "导出" });
@@ -850,10 +1604,18 @@
     try {
       await refresh();
       await loadServiceCatalogs().catch((error) => console.warn("服务能力目录加载失败", error));
+      await loadSettingsSection(state.settingsSection).catch((error) => console.warn("设置运行时状态加载失败", error));
       if (window.__TAURI__?.event?.listen) {
         state.unlisten = await window.__TAURI__.event.listen("state-changed", () => refresh().catch(console.warn));
+        await window.__TAURI__.event.listen("overlay-state-changed", (event) => {
+          state.overlays = event.payload;
+          renderOverlaySettings();
+          renderOsd();
+        });
       }
       setInterval(focusTick, 1000);
+      setInterval(runtimeTick, 2000);
+      $("#reminder-due").value = localDateTimeInput(Date.now() / 1000 + 300);
     } catch (error) {
       toast(`初始化失败：${errorMessage(error)}`, "error");
       $("#startup-notice").classList.remove("hidden");

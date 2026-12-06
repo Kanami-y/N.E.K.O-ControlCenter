@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>N.E.K.O 灵动岛</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="island.css" />
+  </head>
+  <body data-surface="island">
+    <main id="island" class="island" data-mode="normal" data-slide="music" hidden>
+      <section class="island-content">
+        <div class="mini-clock" id="island-clock">--:--</div>
+
+        <div class="slide" data-slide-panel="music">
+
+          <div class="media-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+
+          <div class="media-copy">
+
+            <strong id="media-title">等待播放</strong>
+
+            <span id="media-artist">音乐与歌词会在这里出现</span>
+
+          </div>
+
+          <div class="transport">
+
+            <button type="button" data-action="media-prev" aria-label="上一首">‹</button>
+
+            <button type="button" class="play-button" data-action="media-toggle" aria-label="播放或暂停">▶</button>
+
+            <button type="button" data-action="media-next" aria-label="下一首">›</button>
+
+          </div>
+
+        </div>
+
+        <div class="slide" data-slide-panel="lyrics">
+
+          <span class="eyebrow">歌词</span>
+
+          <strong id="lyric-current">匹配本地歌词后显示</strong>
+
+          <span id="lyric-next">在设置中选择歌词文件夹</span>
+
+        </div>
+
+        <div class="slide" data-slide-panel="todos">
+
+          <span class="eyebrow">待办</span>
+
+          <strong id="todo-current">今天没有待办</strong>
+
+          <span id="todo-progress">0 / 0 已完成</span>
+
+        </div>
+
+        <div class="slide" data-slide-panel="focus">
+
+          <span class="eyebrow">专注</span>
+
+          <strong id="focus-value">--:--</strong>
+
+          <span id="focus-label">准备开始专注</span>
+
+        </div>
+
+        <div class="slide" data-slide-panel="notifications">
+
+          <span class="eyebrow">通知</span>
+
+          <strong id="notice-title">通知捕获尚未接入</strong>
+
+          <span id="notice-body">当前仅展示真实系统能力与临时提醒</span>
+
+        </div>
+
+      </section>
+
+      <section class="island-expanded" aria-label="灵动岛详情">
+
+        <div class="detail-head">
+
+          <div><span class="eyebrow">正在进行</span><strong id="detail-title">N.E.K.O</strong></div>
+
+          <button type="button" data-action="collapse" aria-label="收起灵动岛">×</button>
+
+        </div>
+
+        <div class="detail-grid">
+
+          <div><span>专注</span><strong id="detail-focus">未开始</strong></div>
+
+          <div><span>待办</span><strong id="detail-todos">0 项</strong></div>
+
+          <div><span>播放</span><strong id="detail-media">未检测到</strong></div>
+
+          <div><span>系统</span><strong id="detail-system">—</strong></div>
+
+          <div><span>时钟</span><strong id="detail-clock">--:--</strong></div>
+
+        </div>
+
+        <div class="detail-progress"><span id="detail-progress-fill"></span></div>
+
+        <div class="slide-dots" aria-label="轮播切换">
+
+          <button type="button" data-action="slide:music" aria-label="音乐"></button>
+
+          <button type="button" data-action="slide:lyrics" aria-label="歌词"></button>
+
+          <button type="button" data-action="slide:todos" aria-label="待办"></button>
+
+          <button type="button" data-action="slide:focus" aria-label="专注"></button>
+
+          <button type="button" data-action="slide:notifications" aria-label="通知"></button>
+
+        </div>
+
+      </section>
+
+      <div class="banner" role="status" hidden><strong id="banner-title">提醒</strong><span id="banner-message"></span></div>
+
+    </main>
+
+    <script src="focus.js"></script>
+    <script src="runtime.js"></script>
+
+    <script src="island.js"></script>
+
+  </body>
+
+</html>

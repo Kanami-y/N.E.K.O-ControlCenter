@@ -7,6 +7,7 @@
     "frontendDist": "../ui"
   },
   "app": {
+    "macOSPrivateApi": true,
     "withGlobalTauri": true,
     "windows": [
       {
@@ -20,6 +21,70 @@
         "resizable": true,
         "fullscreen": false,
         "url": "index.html"
+      },
+      {
+        "label": "island-visual",
+        "title": "N.E.K.O 灵动岛视觉层",
+        "width": 236,
+        "height": 68,
+        "url": "overlays/island.html",
+        "visible": false,
+        "focus": false,
+        "focusable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "resizable": false
+      },
+      {
+        "label": "island-input",
+        "title": "N.E.K.O 灵动岛输入层",
+        "width": 236,
+        "height": 68,
+        "url": "overlays/island.html?layer=input",
+        "visible": false,
+        "focus": false,
+        "focusable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "resizable": false
+      },
+      {
+        "label": "desktop-canvas",
+        "title": "N.E.K.O 桌面组件画布",
+        "width": 1280,
+        "height": 720,
+        "url": "overlays/desktop.html",
+        "visible": false,
+        "focus": false,
+        "focusable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "resizable": false
+      },
+      {
+        "label": "widget-input",
+        "title": "配置桌面组件",
+        "width": 400,
+        "height": 460,
+        "url": "overlays/widget-input.html",
+        "visible": false,
+        "focus": false,
+        "focusable": true,
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": true,
+        "resizable": false
       }
     ],
     "security": {
@@ -35,7 +100,7 @@
     },
     "category": "Utility",
     "shortDescription": "N.E.K.O 跨平台控制中心",
-    "longDescription": "N.E.K.O 控制中心的 Linux/macOS 跨平台外壳，提供本地设置、待办、专注、歌词与能力状态。",
+    "longDescription": "N.E.K.O 控制中心的 Linux/macOS 跨平台外壳，提供灵动岛、桌面组件、本地设置、待办、专注、提醒、通知、OSD、蓝牙、电池、歌词、数据插件与受控更新。",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
