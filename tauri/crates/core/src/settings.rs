@@ -16,7 +16,7 @@ pub const MAX_ISLAND_OFFSET: i32 = 10_000;
 /// The portable core cannot depend on the services crate (services already
 /// depends on core), so the widget catalog IDs that settings may reference are
 /// kept here as the stable wire-level whitelist.
-pub const WIDGET_CATALOG_IDS: [&str; 26] = [
+pub const WIDGET_CATALOG_IDS: [&str; 27] = [
     "clock",
     "calendar",
     "todos",
@@ -43,6 +43,7 @@ pub const WIDGET_CATALOG_IDS: [&str; 26] = [
     "quick-dock",
     "quote",
     "app-folder",
+    "plugin",
 ];
 
 pub fn is_widget_catalog_id(id: &str) -> bool {

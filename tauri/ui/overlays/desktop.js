@@ -38,6 +38,7 @@
     placement.widgetType === "schedule" ? [state?.reminders, Math.floor(Date.now() / 60000)] : null,
     placement.widgetType === "activity-rings" ? [state?.core?.focus, state?.core?.todos, state?.core?.settings?.focus] : null,
     placement.widgetType === "quick-dock" ? [state?.core?.focus, state?.state?.media] : null,
+    placement.widgetType === "plugin" ? state?.plugins : null,
   ]);
 
   function contentFor(placement, state, edit) {

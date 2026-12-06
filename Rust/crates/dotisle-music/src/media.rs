@@ -43,13 +43,12 @@ pub fn normalize_metadata(source:&str,title:&str,artist:&str)->(String,String){
 }
 /// Which media sessions may drive the island.
 ///
-/// Expressed as exclusions, not as an allow-list: a session responds unless its source is named in
-/// `ignored`. That is what lets a player nobody has heard of work without being added first — the
-/// old allow-list silently ignored 汽水音乐, PotPlayer and every local player that was not one of the
-/// six defaults. `only` is the diagnostic counterpart: the verification harnesses pin the island to
-/// a single session with it, and it stays empty in normal operation.
+/// In All mode a session responds unless its source is named in `ignored`. That is what lets a
+/// player nobody has heard of work without being added first. Selected mode additionally restricts
+/// responses to `SelectedSources`, including when that list is empty. `only` also carries the
+/// diagnostic `AllowedSources` pin, which takes precedence over the user-selected players.
 #[derive(Debug,Clone,Default)]
-pub struct SourceFilter{pub ignored:Vec<String>,pub only:Vec<String>}
+pub struct SourceFilter{pub ignored:Vec<String>,pub only:Vec<String>,pub restrict_to_only:bool}
 impl SourceFilter{
     pub(crate) fn from_settings(settings: &serde_json::Value) -> Self {
         let list = |key: &str| settings[key].as_array().map(|values|
@@ -61,12 +60,22 @@ impl SourceFilter{
             ignored.retain(|rule| !rule.eq_ignore_ascii_case("Browser"));
             if !enabled { ignored.push("Browser".into()); }
         }
-        Self { ignored, only: list("AllowedSources").unwrap_or_default() }
+        let mut only = list("AllowedSources").unwrap_or_default();
+        let selected_only = settings["PlayerResponseMode"].as_str()
+            .is_some_and(|mode| mode.eq_ignore_ascii_case("Selected"));
+        if selected_only && only.is_empty() {
+            only = list("SelectedSources").unwrap_or_default();
+            if settings["BrowserMediaEnabled"].as_bool() == Some(true)
+                && !only.iter().any(|source| source.eq_ignore_ascii_case("Browser")) {
+                only.push("Browser".into());
+            }
+        }
+        Self { ignored, only, restrict_to_only: selected_only }
     }
 
     pub fn allows(&self,source:&str)->bool{
         if blocked(source){return false}
-        if !self.only.is_empty()&&!self.only.iter().any(|rule|matches(rule,source)){return false}
+        if (self.restrict_to_only||!self.only.is_empty())&&!self.only.iter().any(|rule|matches(rule,source)){return false}
         !self.ignored.iter().any(|rule|matches(rule,source))
     }
 }
@@ -257,7 +266,7 @@ impl Drop for Media{fn drop(&mut self){self.set_active(None);let _=self.manager.
 /// The filter answers "does this respond?" for every player the app has never heard of, which is the
 /// whole point of turning the old allow-list around. Only what is named here stays silent.
 #[test]fn only_named_players_are_excluded(){
-    let filter=SourceFilter{ignored:vec!["Browser".into()],only:vec![]};
+    let filter=SourceFilter{ignored:vec!["Browser".into()],only:vec![],restrict_to_only:false};
     assert!(filter.allows("SodaMusic.exe"));
     assert!(filter.allows("PotPlayerMini64.exe"));
     assert!(filter.allows("QQMusic.exe"));
@@ -285,14 +294,88 @@ impl Drop for Media{fn drop(&mut self){self.set_active(None);let _=self.manager.
     assert!(pinned.allows("LyricIsland.Verify13"));
     assert!(!pinned.allows("Chrome.exe"));
 }
+#[test]
+fn selected_mode_only_responds_to_checked_players(){
+    let filter=SourceFilter::from_settings(&serde_json::json!({
+        "PlayerResponseMode":"Selected",
+        "SelectedSources":["Netease","QQMusic"],
+        "IgnoredSources":[],
+        "BrowserMediaEnabled":false
+    }));
+    assert!(filter.allows("cloudmusic.exe"));
+    assert!(filter.allows("QQMusic.exe"));
+    assert!(!filter.allows("Spotify.exe"));
+    assert!(!filter.allows("UnknownPlayer.exe"));
+    assert!(!filter.allows("Chrome.exe"));
+    assert!(!filter.allows("Microsoft.Windows.ShellExperienceHost"));
+}
+#[test]
+fn selected_mode_with_no_players_fails_closed(){
+    let filter=SourceFilter::from_settings(&serde_json::json!({
+        "PlayerResponseMode":"Selected",
+        "SelectedSources":[],
+        "IgnoredSources":[],
+        "BrowserMediaEnabled":false
+    }));
+    assert!(filter.restrict_to_only);
+    for source in ["cloudmusic.exe","QQMusic.exe","Chrome.exe","UnknownPlayer.exe"]{
+        assert!(!filter.allows(source),"{source}");
+    }
+}
+#[test]
+fn selected_mode_keeps_browser_toggle_independent(){
+    for enabled in [false,true] {
+        let filter=SourceFilter::from_settings(&serde_json::json!({
+            "PlayerResponseMode":"Selected",
+            "SelectedSources":["Netease"],
+            "IgnoredSources":[],
+            "BrowserMediaEnabled":enabled
+        }));
+        assert!(filter.allows("cloudmusic.exe"));
+        assert_eq!(filter.allows("Chrome.exe"),enabled);
+        assert!(!filter.allows("QQMusic.exe"));
+        assert!(!filter.allows("UnknownPlayer.exe"));
+    }
+}
+#[test]
+fn selected_mode_still_honors_exclusions_and_diagnostic_pins(){
+    let excluded=SourceFilter::from_settings(&serde_json::json!({
+        "PlayerResponseMode":"Selected",
+        "SelectedSources":["Netease"],
+        "IgnoredSources":["Netease"],
+        "BrowserMediaEnabled":false
+    }));
+    assert!(!excluded.allows("cloudmusic.exe"));
+    let pinned=SourceFilter::from_settings(&serde_json::json!({
+        "PlayerResponseMode":"Selected",
+        "SelectedSources":[],
+        "IgnoredSources":[],
+        "BrowserMediaEnabled":false,
+        "AllowedSources":["LyricIsland.Verify13"]
+    }));
+    assert!(pinned.allows("LyricIsland.Verify13"));
+    assert!(!pinned.allows("cloudmusic.exe"));
+}
+#[test]
+fn all_mode_ignores_selected_players(){
+    let filter=SourceFilter::from_settings(&serde_json::json!({
+        "PlayerResponseMode":"All",
+        "SelectedSources":["Netease"],
+        "IgnoredSources":[],
+        "BrowserMediaEnabled":false
+    }));
+    assert!(!filter.restrict_to_only);
+    assert!(filter.allows("UnknownPlayer.exe"));
+    assert!(!filter.allows("Chrome.exe"));
+}
 /// A blocked built-in still reaches its aliases: 网易云 is one session id in SMTC and another in the
 /// window-title fallback, and both have to go quiet together.
 #[test]fn exclusion_follows_aliases_and_the_diagnostic_pin(){
-    let netease=SourceFilter{ignored:vec!["Netease".into()],only:vec![]};
+    let netease=SourceFilter{ignored:vec!["Netease".into()],only:vec![],restrict_to_only:false};
     assert!(!netease.allows("cloudmusic.exe"));
     assert!(!netease.allows("Netease"));
     assert!(netease.allows("QQMusic.exe"));
-    let pinned=SourceFilter{ignored:vec![],only:vec!["LyricIsland.Verify13".into()]};
+    let pinned=SourceFilter{ignored:vec![],only:vec!["LyricIsland.Verify13".into()],restrict_to_only:false};
     assert!(pinned.allows("LyricIsland.Verify13"));
     assert!(!pinned.allows("QQMusic.exe"));
 }

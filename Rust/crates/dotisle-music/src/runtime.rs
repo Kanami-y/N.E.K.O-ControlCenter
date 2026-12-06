@@ -101,8 +101,13 @@ impl Backend{
             }
             Err("播放器未确认进度跳转，请重试；不会用本地计时冒充成功".into())
         }else{
-            let Some(session)=session else{return Ok(false)};
-            let sent_ms=unix_ms();let dispatched=Media::command(&session,action,seconds).map_err(|e|e.to_string())?;
+            let native_transport=native.as_ref().filter(|target|target.transport_available());
+            let sent_ms=unix_ms();
+            let dispatched=if let Some(target)=native_transport{
+                let Some(native_action)=native_transport_action(action,before)? else{return Ok(true)};
+                let valid=||!self.closed.load(Ordering::Acquire)&&self.state.lock().is_ok_and(|s|s.track_key==key&&id.is_none_or(|id|s.media_command["id"].as_u64()==Some(id))&&s.netease_target.as_ref()==Some(target)&&s.netease_sample.as_ref().is_some_and(|n|n.song_id==song_id&&(0..800).contains(&(unix_ms()-n.captured_ms))));
+                target.transport(native_action,&valid)?;true
+            }else if let Some(session)=session.as_ref(){Media::command(session,action,seconds).map_err(|e|e.to_string())?}else{return Ok(false)};
             if matches!(action,"toggle"|"play"|"pause"){
                 if !dispatched&&native.is_none(){return Ok(false)}
                 let until=Instant::now()+Duration::from_millis(1200);
@@ -113,8 +118,8 @@ impl Backend{
                     // A native timeline is authoritative; an old SMTC state must
                     // neither reject a real change nor confirm a stale one.
                     if native.is_some(){std::thread::sleep(Duration::from_millis(40));continue}
-                    let playing=session.GetPlaybackInfo().and_then(|p|p.PlaybackStatus()).map_err(|e|e.to_string())?==windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
-                    if match action{"toggle"=>playing!=before,"play"=>playing,"pause"=>!playing,_=>true}{return Ok(true)}std::thread::sleep(Duration::from_millis(40));}
+                    if let Some(session)=session.as_ref(){let playing=session.GetPlaybackInfo().and_then(|p|p.PlaybackStatus()).map_err(|e|e.to_string())?==windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                     if match action{"toggle"=>playing!=before,"play"=>playing,"pause"=>!playing,_=>true}{return Ok(true)}}std::thread::sleep(Duration::from_millis(40));}
                 return Ok(false)
             }Ok(dispatched)
         }
@@ -282,3 +287,23 @@ impl Backend{
     }
 }
 fn wait_delay(cancel:&AtomicBool,delay:Duration)->bool{let until=Instant::now()+delay;while Instant::now()<until{if cancel.load(Ordering::Acquire){return false}std::thread::sleep(Duration::from_millis(30));}true}
+fn native_transport_action(action:&str,playing_before:bool)->Result<Option<&'static str>,String>{
+ Ok(match action{
+  "toggle"=>Some("toggle"),"previous"=>Some("previous"),"next"=>Some("next"),
+  "play"=>(!playing_before).then_some("toggle"),"pause"=>playing_before.then_some("toggle"),
+  _=>return Err("无效的播放操作".into()),
+ })
+}
+#[cfg(test)]mod transport_tests{use super::*;
+ #[test]fn native_transport_maps_play_and_pause_without_double_toggling(){
+  assert_eq!(native_transport_action("toggle",true).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("toggle",false).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("previous",true).unwrap(),Some("previous"));
+  assert_eq!(native_transport_action("next",false).unwrap(),Some("next"));
+  assert_eq!(native_transport_action("play",false).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("play",true).unwrap(),None);
+  assert_eq!(native_transport_action("pause",true).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("pause",false).unwrap(),None);
+  assert!(native_transport_action("seek",false).is_err());
+ }
+}

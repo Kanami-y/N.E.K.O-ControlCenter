@@ -36,7 +36,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{unsafe{
         DestroyWindow(window)?;
         return Ok(());
     }
-    let mut reader=Media::new()?;let filter=SourceFilter{only:vec!["verify_smtc".into()],ignored:vec![]};
+    let mut reader=Media::new()?;let filter=SourceFilter{only:vec!["verify_smtc".into()],ignored:vec![],restrict_to_only:false};
     let mut await_sample=|predicate:&dyn Fn(&MediaSample)->bool|->Result<MediaSample,Box<dyn std::error::Error>>{let until=Instant::now()+Duration::from_secs(8);loop{let sample=reader.read(&filter)?;if predicate(&sample){return Ok(sample)}if Instant::now()>until{return Err(format!("SMTC fixture timeout: {:?}",sample.playback.track).into())}std::thread::sleep(Duration::from_millis(60));}};
     let first=await_sample(&|s|s.playback.track.as_ref().is_some_and(|t|t.title=="First track")&&s.playback.cover_image_bytes.is_some())?;let a=first.playback.cover_image_bytes.unwrap();
     music.SetTitle(&HSTRING::from("Second track"))?;display.Update()?;

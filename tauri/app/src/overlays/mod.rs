@@ -10,7 +10,9 @@ pub use platform::PlatformReport;
 pub use state::OverlayStore;
 pub use windows::{refresh_monitors, MonitorInfo};
 
+use crate::desktop::DesktopService;
 use crate::service::Service;
+use neko_control_center_services::plugins::PluginStore;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::{Mutex, OnceLock};
@@ -240,6 +242,7 @@ pub struct OverlaySnapshot {
     pub metrics: Value,
     pub bluetooth: Value,
     pub reminders: Value,
+    pub plugins: Value,
 }
 
 pub fn open() -> Result<OverlayStore, String> {
@@ -275,6 +278,7 @@ pub fn snapshot(
 ) -> Result<OverlaySnapshot, String> {
     let (system, battery, weather) = static_values();
     let (metrics, bluetooth, reminders) = widget_values(app);
+    let plugins = plugin_values(&app.state::<DesktopService>().plugins);
     let core = service
         .dispatch("get_state", json!({}))
         .into_result()
@@ -290,6 +294,7 @@ pub fn snapshot(
         metrics,
         bluetooth,
         reminders,
+        plugins,
     ))
 }
 
@@ -305,6 +310,7 @@ fn build_snapshot(
     metrics: Value,
     bluetooth: Value,
     reminders: Value,
+    plugins: Value,
 ) -> OverlaySnapshot {
     let state = store.snapshot().unwrap_or_else(|error| {
         store.add_diagnostic(error);
@@ -323,7 +329,36 @@ fn build_snapshot(
         metrics,
         bluetooth,
         reminders,
+        plugins,
     }
+}
+
+/// Only enabled, validated data plugins cross into the read-only overlay
+/// renderer. Scripts and arbitrary markup are never part of this projection.
+fn plugin_values(store: &PluginStore) -> Value {
+    let records = match store.list() {
+        Ok(records) => records,
+        Err(error) => return json!({"plugins": [], "error": error.to_string()}),
+    };
+    let plugins = records
+        .into_iter()
+        .filter(|record| record.enabled)
+        .map(|record| {
+            let state = store.state(&record.manifest.id);
+            let (state, error) = match state {
+                Ok(state) => (state, Value::Null),
+                Err(error) => (Value::Null, json!(error.to_string())),
+            };
+            json!({
+                "id": record.manifest.id,
+                "name": record.manifest.name,
+                "blocks": record.manifest.views.desktop,
+                "state": state,
+                "error": error,
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({"plugins": plugins})
 }
 
 pub(crate) fn sync_now(app: &AppHandle) -> Result<(), String> {
@@ -436,6 +471,7 @@ pub fn start(app: &AppHandle) {
                 metrics.clone(),
                 bluetooth.clone(),
                 reminders.clone(),
+                plugin_values(&app.state::<DesktopService>().plugins),
             );
             {
                 if let Ok(payload) = serde_json::to_string(&snapshot) {
@@ -452,4 +488,66 @@ pub fn start(app: &AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neko_control_center_services::plugins::PluginStore;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn plugin_overlay_projection_is_enabled_read_only_and_survives_bad_state() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "neko-plugin-overlay-{}-{nonce}",
+            std::process::id()
+        ));
+        let source = root.join("source");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(
+            source.join("manifest.json"),
+            json!({
+                "apiVersion": 1,
+                "id": "sample",
+                "name": "只读示例",
+                "version": "1.0.0",
+                "description": "test",
+                "views": {"desktop": [
+                    {"type": "text", "text": "本地数据"},
+                    {"type": "metric", "label": "计数", "value": 3, "unit": "项"}
+                ]}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(source.join("state.json"), json!({"count": 3}).to_string()).unwrap();
+        std::fs::write(source.join("payload.sh"), "exit 99").unwrap();
+        let store = PluginStore::new(root.join("data"));
+        store.install_from_dir(&source).unwrap();
+
+        let value = plugin_values(&store);
+        assert_eq!(value["plugins"].as_array().unwrap().len(), 1);
+        assert_eq!(value["plugins"][0]["id"], "sample");
+        assert_eq!(value["plugins"][0]["blocks"][0]["type"], "text");
+        assert_eq!(value["plugins"][0]["state"]["count"], 3);
+        assert!(value["plugins"][0].get("script").is_none());
+        assert!(!store.plugins_root().join("sample/payload.sh").exists());
+
+        std::fs::write(store.plugins_root().join("sample/state.json"), "{broken").unwrap();
+        let degraded = plugin_values(&store);
+        assert_eq!(degraded["plugins"].as_array().unwrap().len(), 1);
+        assert!(degraded["plugins"][0]["error"].is_string());
+        assert_eq!(degraded["plugins"][0]["blocks"][0]["type"], "text");
+
+        store.disable("sample").unwrap();
+        assert!(plugin_values(&store)["plugins"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

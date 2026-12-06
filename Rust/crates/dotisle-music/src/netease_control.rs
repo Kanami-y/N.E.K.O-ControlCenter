@@ -18,6 +18,12 @@ impl Target{
     pub fn available(&self)->bool{Self::from_pid(self.pid).is_some_and(|target|target.executable==self.executable)}
     pub fn silent_available(&self,port:u16)->bool{crate::netease_window::available(self)||crate::netease_cdp::available(self.pid,port)}
     pub fn background_available(&self)->bool{crate::netease_window::available(self)}
+    pub fn transport_available(&self)->bool{self.background_available()}
+    pub fn transport(&self,action:&str,valid:&dyn Fn()->bool)->Result<(),String>{
+        if !self.available(){return Err("网易云已退出或重启，请等待重新连接".into())}
+        if !valid(){return Err("歌曲已变化，已取消播放操作".into())}
+        crate::netease_window::transport(self,action,valid)
+    }
     pub fn seek(&self,port:u16,seconds:f64,duration:f64,song_id:&str,valid:&dyn Fn()->bool)->Result<(&'static str,f64),String>{
         if !self.available(){return Err("网易云已退出或重启，请等待重新连接".into())}
         if !valid(){return Err("有更新的进度请求，已取消旧操作".into())}
