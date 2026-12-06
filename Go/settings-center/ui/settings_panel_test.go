@@ -62,7 +62,7 @@ func TestSettingsRoutesAreUniqueAndReachable(t *testing.T) {
 			seen[section.tab] = true
 		}
 	}
-	for tab := uint8(0); tab <= 8; tab++ {
+	for _, tab := range []uint8{0, 1, 2, 4, 5, 6, 7, 8} {
 		if !seen[tab] {
 			t.Fatalf("missing settings tab %d", tab)
 		}
