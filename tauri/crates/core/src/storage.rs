@@ -2,6 +2,10 @@ use crate::capabilities::CapabilityReport;
 use crate::error::{AppError, AppResult};
 use crate::focus::FocusState;
 use crate::history::{HistoryKind, HistoryStore};
+use crate::overlay::{
+    OverlayRuntimeState, OverlayState, SharedOverlayBackend, ERROR_OVERLAY_DISABLED,
+    ERROR_OVERLAY_NOT_AVAILABLE, ERROR_OVERLAY_UNSUPPORTED,
+};
 use crate::settings::{ModuleId, Settings, SETTINGS_SCHEMA_VERSION};
 use crate::todos::{TodoStore, MAX_TODO_ITEMS};
 use atomic_write_file::AtomicWriteFile;
@@ -129,7 +133,6 @@ pub struct OpenReport {
     pub diagnostics: Vec<String>,
 }
 
-#[derive(Debug)]
 pub struct Storage {
     pub data: DataDirectory,
     pub settings: Settings,
@@ -137,6 +140,22 @@ pub struct Storage {
     pub focus: FocusState,
     pub history: HistoryStore,
     pub report: OpenReport,
+    overlay_backend: Option<SharedOverlayBackend>,
+}
+
+impl std::fmt::Debug for Storage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Storage")
+            .field("data", &self.data)
+            .field("settings", &self.settings)
+            .field("todos", &self.todos)
+            .field("focus", &self.focus)
+            .field("history", &self.history)
+            .field("report", &self.report)
+            .field("has_overlay_backend", &self.overlay_backend.is_some())
+            .finish()
+    }
 }
 
 impl Storage {
@@ -160,7 +179,92 @@ impl Storage {
             focus,
             history,
             report,
+            overlay_backend: None,
         })
+    }
+
+    pub fn with_overlay_backend(mut self, backend: SharedOverlayBackend) -> Self {
+        self.overlay_backend = Some(backend);
+        self
+    }
+
+    pub fn set_overlay_backend(&mut self, backend: SharedOverlayBackend) {
+        self.overlay_backend = Some(backend);
+    }
+
+    pub fn has_overlay_backend(&self) -> bool {
+        self.overlay_backend.is_some()
+    }
+
+    /// Read-only runtime snapshot.  Missing/unsupported adapters are represented
+    /// in the payload instead of being retried or reported as a visible window.
+    pub fn overlay_state(&self) -> AppResult<OverlayState> {
+        let Some(backend) = &self.overlay_backend else {
+            return Ok(OverlayState::from_settings(&self.settings));
+        };
+        match backend.snapshot(&self.settings) {
+            Ok(state) => Ok(state),
+            Err(error) => Ok(OverlayState {
+                available: true,
+                enabled: self.settings.island.enabled,
+                state: OverlayRuntimeState::Error,
+                visible: false,
+                display_id: self.settings.island.display.clone(),
+                component_ids: self.settings.island.components.clone(),
+                desktop_widget_count: self.settings.desktop_widgets.len(),
+                error_code: error.code,
+                revision: 0,
+                ..OverlayState::default()
+            }),
+        }
+    }
+
+    /// Validate and persist overlay settings before asking the platform adapter
+    /// to apply them.  An adapter failure rolls the persisted settings back and
+    /// is returned as a stable machine-readable error.
+    pub fn apply_overlay_settings(&mut self, patch: Value) -> AppResult<OverlayState> {
+        let candidate = self.settings.clone().apply_patch(patch.clone())?;
+        if !candidate.island.enabled {
+            return Err(AppError::new(
+                ERROR_OVERLAY_DISABLED,
+                "灵动岛已停用；请先启用灵动岛",
+            ));
+        }
+        let backend = self.overlay_backend.clone().ok_or_else(|| {
+            AppError::new(ERROR_OVERLAY_UNSUPPORTED, "当前平台未提供灵动岛运行时")
+        })?;
+        let previous = self.settings.clone();
+        self.patch_settings(patch)?;
+        match backend.apply(&self.settings) {
+            Ok(state) => Ok(state),
+            Err(apply_error) => {
+                let rollback = serde_json::to_value(&previous)?;
+                if let Err(rollback_error) = self.patch_settings(rollback) {
+                    return Err(AppError::new(
+                        ERROR_OVERLAY_NOT_AVAILABLE,
+                        format!(
+                            "灵动岛应用失败（{}），且设置回滚失败（{}）",
+                            apply_error.code, rollback_error.code
+                        ),
+                    ));
+                }
+                Err(apply_error)
+            }
+        }
+    }
+
+    /// Exactly one backend call; IPC must not automatically replay this write.
+    pub fn set_overlay_visible(&self, visible: bool) -> AppResult<OverlayState> {
+        if !self.settings.island.enabled {
+            return Err(AppError::new(
+                ERROR_OVERLAY_DISABLED,
+                "灵动岛已停用，不能修改可见性",
+            ));
+        }
+        let backend = self.overlay_backend.as_ref().ok_or_else(|| {
+            AppError::new(ERROR_OVERLAY_UNSUPPORTED, "当前平台未提供灵动岛运行时")
+        })?;
+        backend.set_visible(visible)
     }
 
     pub fn save_settings(&mut self) -> AppResult<()> {
@@ -266,7 +370,7 @@ impl Storage {
             .filter(|character| character.is_ascii_alphanumeric() || *character == '-')
             .collect();
         let destination = backup_dir.join(format!("settings-{stamp}-{safe_reason}.json"));
-        fs::copy(&self.data.settings_path(), &destination)?;
+        fs::copy(self.data.settings_path(), &destination)?;
         restrict_permissions(&destination)?;
         prune_backups(&backup_dir, 10)?;
         Ok(())
@@ -330,6 +434,7 @@ impl Storage {
             "todos": self.todos.items,
             "focus": self.focus,
             "history": self.history.entries,
+            "overlay": self.overlay_state()?,
             "capabilities": CapabilityReport::current(),
             "diagnostics": self.report.diagnostics,
         }))
@@ -502,7 +607,7 @@ fn prune_backups(directory: &Path, keep: usize) -> AppResult<()> {
             }
         })
         .collect::<Vec<_>>();
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     for (_, path) in files.into_iter().skip(keep) {
         fs::remove_file(path)?;
     }
@@ -546,8 +651,74 @@ fn restrict_permissions(path: &Path) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::overlay::OverlayBackend;
     use serde_json::json;
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+    use std::sync::Arc;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[derive(Default)]
+    struct MockOverlayBackend {
+        snapshots: AtomicUsize,
+        applies: AtomicUsize,
+        visibility_calls: AtomicUsize,
+        fail_apply: AtomicBool,
+        revision: AtomicU64,
+        visible: std::sync::Mutex<Option<bool>>,
+    }
+
+    impl OverlayBackend for MockOverlayBackend {
+        fn snapshot(&self, settings: &Settings) -> AppResult<OverlayState> {
+            self.snapshots.fetch_add(1, Ordering::SeqCst);
+            Ok(OverlayState {
+                available: true,
+                enabled: settings.island.enabled,
+                state: if settings.island.enabled {
+                    OverlayRuntimeState::Hidden
+                } else {
+                    OverlayRuntimeState::Disabled
+                },
+                display_id: settings.island.display.clone(),
+                component_ids: settings.island.components.clone(),
+                desktop_widget_count: settings.desktop_widgets.len(),
+                error_code: String::new(),
+                revision: self.revision.load(Ordering::SeqCst),
+                ..OverlayState::default()
+            })
+        }
+
+        fn apply(&self, settings: &Settings) -> AppResult<OverlayState> {
+            self.applies.fetch_add(1, Ordering::SeqCst);
+            if self.fail_apply.load(Ordering::SeqCst) {
+                return Err(AppError::new("overlay_apply_failed", "mock apply failure"));
+            }
+            *self.visible.lock().unwrap() = Some(false);
+            self.revision.fetch_add(1, Ordering::SeqCst);
+            self.snapshot(settings)
+        }
+
+        fn set_visible(&self, visible: bool) -> AppResult<OverlayState> {
+            self.visibility_calls.fetch_add(1, Ordering::SeqCst);
+            let mut last_visible = self.visible.lock().unwrap();
+            if *last_visible != Some(visible) {
+                *last_visible = Some(visible);
+                self.revision.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(OverlayState {
+                available: true,
+                enabled: true,
+                state: if visible {
+                    OverlayRuntimeState::Visible
+                } else {
+                    OverlayRuntimeState::Hidden
+                },
+                visible,
+                error_code: String::new(),
+                revision: self.revision.load(Ordering::SeqCst),
+                ..OverlayState::default()
+            })
+        }
+    }
 
     fn temp_dir(label: &str) -> PathBuf {
         let nonce = SystemTime::now()
@@ -623,6 +794,97 @@ mod tests {
         assert!(fs::read_to_string(data.settings_path())
             .unwrap()
             .contains("999"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn schema_one_migration_backs_up_original_file() {
+        let root = temp_dir("schema-one-migration");
+        let data = DataDirectory { root: root.clone() };
+        data.ensure_private_directory().unwrap();
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        let object = legacy.as_object_mut().unwrap();
+        object.insert("schema_version".into(), json!(1));
+        object.remove("island");
+        object.remove("desktop_widgets");
+        let original = serde_json::to_vec_pretty(&legacy).unwrap();
+        fs::write(data.settings_path(), &original).unwrap();
+
+        let storage = Storage::open(data.clone()).unwrap();
+        assert_eq!(storage.settings.schema_version, 2);
+        assert!(!storage.settings.island.enabled);
+        assert!(storage.settings.desktop_widgets.is_empty());
+        let backup = fs::read_dir(data.backups_dir())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("settings-migration-"))
+            })
+            .unwrap();
+        assert_eq!(fs::read(backup).unwrap(), original);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn default_overlay_state_is_unsupported_and_non_visible() {
+        let root = temp_dir("overlay-default");
+        let storage = Storage::open(DataDirectory { root: root.clone() }).unwrap();
+        let state = storage.overlay_state().unwrap();
+        assert!(!state.available);
+        assert!(!state.enabled);
+        assert!(!state.visible);
+        assert_eq!(state.state, OverlayRuntimeState::Unsupported);
+        assert_eq!(state.error_code, ERROR_OVERLAY_UNSUPPORTED);
+        assert_eq!(state.component_ids, vec!["clock", "music"]);
+        assert_eq!(
+            storage.set_overlay_visible(true).unwrap_err().code,
+            ERROR_OVERLAY_DISABLED
+        );
+        let value = storage.state_value("test").unwrap();
+        assert_eq!(value["overlay"]["available"], false);
+        assert_eq!(value["settings"]["island"]["enabled"], false);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn overlay_visibility_is_single_call_and_idempotent() {
+        let root = temp_dir("overlay-visible");
+        let backend = Arc::new(MockOverlayBackend::default());
+        let mut storage = Storage::open(DataDirectory { root: root.clone() })
+            .unwrap()
+            .with_overlay_backend(backend.clone());
+        let state = storage
+            .apply_overlay_settings(json!({"island": {"enabled": true}}))
+            .unwrap();
+        assert!(state.available);
+        assert!(state.enabled);
+        assert_eq!(backend.applies.load(Ordering::SeqCst), 1);
+
+        let first = storage.set_overlay_visible(true).unwrap();
+        let second = storage.set_overlay_visible(true).unwrap();
+        assert_eq!(backend.visibility_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(first.revision, second.revision);
+        assert!(first.visible);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_overlay_apply_rolls_back_persisted_settings() {
+        let root = temp_dir("overlay-rollback");
+        let backend = Arc::new(MockOverlayBackend::default());
+        backend.fail_apply.store(true, Ordering::SeqCst);
+        let mut storage = Storage::open(DataDirectory { root: root.clone() })
+            .unwrap()
+            .with_overlay_backend(backend);
+        let error = storage
+            .apply_overlay_settings(json!({"island": {"enabled": true}}))
+            .unwrap_err();
+        assert_eq!(error.code, "overlay_apply_failed");
+        assert!(!storage.settings.island.enabled);
+        let reopened = Storage::open(DataDirectory { root: root.clone() }).unwrap();
+        assert!(!reopened.settings.island.enabled);
         fs::remove_dir_all(root).unwrap();
     }
 

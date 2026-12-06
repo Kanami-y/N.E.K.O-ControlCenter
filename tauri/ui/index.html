@@ -150,10 +150,13 @@
           <div class="settings-layout glass">
             <nav class="settings-nav" aria-label="设置分类">
               <button class="active" data-section="general">外观与启动</button>
+              <button data-section="island-desktop">灵动岛与桌面</button>
               <button data-section="focus-todos">计时与待办</button>
               <button data-section="notifications">通知与历史</button>
               <button data-section="lyrics-music">歌词与播放器</button>
               <button data-section="modules">模块管理</button>
+              <button data-section="system">系统与设备</button>
+              <button data-section="data">恢复点</button>
               <button data-section="updates">数据与更新</button>
               <button data-section="capabilities">跨平台能力</button>
             </nav>
@@ -165,9 +168,40 @@
                 <div class="setting-row"><div><strong>高对比度</strong><span>增强边框和文字对比</span></div><label class="switch"><input type="checkbox" data-setting="appearance.high_contrast"><span></span></label></div>
                 <div class="setting-row"><div><strong>减少动态效果</strong><span>关闭环境光晕和过渡动画</span></div><label class="switch"><input type="checkbox" data-setting="appearance.reduced_motion"><span></span></label></div>
                 <div class="setting-row"><div><strong>关闭窗口时隐藏到托盘</strong><span>从托盘菜单选择“退出”才会结束应用</span></div><label class="switch"><input type="checkbox" data-setting="startup.close_to_tray"><span></span></label></div>
-                <div class="setting-row"><div><strong>启动时最小化</strong><span>记录偏好；Unix 自动登录项尚未接入</span></div><label class="switch"><input type="checkbox" data-setting="startup.start_minimized"><span></span></label></div>
-                <div class="setting-row"><div><strong>登录时启动 <span class="status-badge degraded">受限</span></strong><span>当前只保存偏好，尚未创建系统自启动项</span></div><label class="switch"><input type="checkbox" data-setting="startup.launch_at_login"><span></span></label></div>
+                <div class="setting-row"><div><strong>启动时最小化</strong><span>启动后隐藏主窗口；偏好即时保存</span></div><label class="switch"><input type="checkbox" data-setting="startup.start_minimized"><span></span></label></div>
                 <div class="setting-row"><div><strong>界面语言</strong><span>跨平台界面当前提供完整简体中文文案</span></div><select data-setting="startup.language"><option value="zh-cn">简体中文</option><option value="en-us">English（文案未翻译）</option></select></div>
+                <div class="runtime-card">
+                  <div class="section-heading"><div><h3>登录时启动</h3><p class="muted">读取并修改当前操作系统的真实自启动项，不只是保存偏好。</p></div><span id="autostart-badge" class="status-badge degraded">检测中</span></div>
+                  <div class="setting-row"><div><strong>系统自启动</strong><span id="autostart-status">正在读取系统注册状态…</span></div><label class="switch"><input id="autostart-toggle" type="checkbox" disabled><span></span></label></div>
+                  <div id="autostart-details" class="settings-note">尚未读取自启动项路径。</div>
+                  <div class="data-actions"><button id="autostart-refresh" class="button secondary" type="button">刷新状态</button></div>
+                </div>
+              </section>
+
+              <section class="settings-section" data-settings-section="island-desktop">
+                <div class="settings-title"><h2>灵动岛与桌面组件</h2><p>同一进程内的透明浮层；默认关闭。播放、计时或提醒期间保持可见，结束后不残留。</p></div>
+                <div id="overlay-status" class="settings-note">正在读取浮层状态…</div>
+                <div class="setting-row"><div><strong>启用灵动岛</strong><span>透明视觉层 + 精确输入层，不抢主窗口焦点</span></div><label class="switch"><input type="checkbox" data-setting="island.enabled"><span></span></label></div>
+                <div class="setting-row"><div><strong>所在显示器</strong><span>未选择时使用主显示器</span></div><select id="overlay-display" data-setting="island.display"></select></div>
+                <div class="setting-row"><div><strong>屏幕位置</strong><span>方向与边距共同决定悬浮位置</span></div><select data-setting="island.position.anchor"><option value="top-center">顶部居中</option><option value="top-left">左上</option><option value="top-right">右上</option><option value="bottom-center">底部居中</option><option value="bottom-left">左下</option><option value="bottom-right">右下</option></select></div>
+                <div class="setting-row"><div><strong>水平偏移</strong><span>相对锚点，−10000 至 10000 像素</span></div><label class="number-field"><input type="number" min="-10000" max="10000" step="1" data-setting="island.position.offset_x"><span>px</span></label></div>
+                <div class="setting-row"><div><strong>垂直偏移</strong><span>顶部锚点默认 12px，底部锚点自动留边</span></div><label class="number-field"><input type="number" min="-10000" max="10000" step="1" data-setting="island.position.offset_y"><span>px</span></label></div>
+                <div class="setting-row"><div><strong>形态</strong><span>普通 / 横条 / 迷你 / 卡片；卡片也可展开</span></div><select data-overlay="island.mode"><option value="normal">普通</option><option value="strip">横条</option><option value="mini">迷你</option><option value="card">卡片</option></select></div>
+                <div class="setting-row"><div><strong>缩放</strong><span>75%–150%，同时影响视觉层与输入层</span></div><label class="number-field"><input type="number" min="0.75" max="1.5" step="0.05" data-overlay="island.scale"><span>倍</span></label></div>
+                <div class="setting-row"><div><strong>轮播间隔</strong><span>3–30 秒；隐藏或减少动态效果时暂停</span></div><label class="number-field"><input type="number" min="3" max="30" step="1" data-overlay="island.carouselSeconds"><span>秒</span></label></div>
+                <div class="setting-row"><div><strong>浮层减少动态效果</strong><span>独立于主界面，立即停用过渡与轮播动画</span></div><label class="switch"><input type="checkbox" data-overlay="island.reducedMotion"><span></span></label></div>
+                <div class="setting-row"><div><strong>轮播内容</strong><span>只轮播已启用组件；时钟在迷你形态与展开详情中常驻</span></div><div class="overlay-actions" id="overlay-components"></div></div>
+                <div class="setting-row"><div><strong>始终置顶</strong><span>关闭后遵循系统窗口层级；部分 Wayland 合成器仍会限制</span></div><label class="switch"><input type="checkbox" data-setting="island.behavior.always_on_top"><span></span></label></div>
+                <div class="setting-row"><div><strong>悬停展开</strong><span>鼠标进入灵动岛时展开，离开后收起；不抢占键盘焦点</span></div><label class="switch"><input type="checkbox" data-setting="island.behavior.hover_expand"><span></span></label></div>
+                <div class="setting-row"><div><strong>点击穿透</strong><span>开启后隐藏输入层，灵动岛不可交互</span></div><label class="switch"><input type="checkbox" data-setting="island.behavior.click_through"><span></span></label></div>
+                <div class="overlay-actions"><button id="overlay-show" class="button secondary" type="button">显示灵动岛</button><button id="overlay-hide" class="button secondary" type="button">隐藏</button><button id="overlay-refresh-monitors" class="button secondary" type="button">刷新显示器</button></div>
+                <div class="settings-divider"></div>
+                <div class="setting-row"><div><strong>启用桌面组件</strong><span>每块显示器一张透明画布；普通模式完全点击穿透</span></div><label class="switch"><input type="checkbox" data-overlay="desktop.enabled"><span></span></label></div>
+                <div class="setting-row"><div><strong>编辑模式</strong><span>拖动移动、右下角缩放、齿轮配置；再次点击完成编辑</span></div><label class="switch"><input type="checkbox" data-overlay="desktop.editMode"><span></span></label></div>
+                <div class="setting-row"><div><strong>桌面缩放</strong><span>75%–150%，不改变持久化坐标</span></div><label class="number-field"><input type="number" min="0.75" max="1.5" step="0.05" data-overlay="desktop.scale"><span>倍</span></label></div>
+                <div class="overlay-actions"><button id="overlay-edit-desktop" class="button secondary" type="button">打开桌面编辑</button><button id="overlay-finish-desktop" class="button secondary" type="button">完成编辑</button></div>
+                <div class="settings-title compact-title"><h3>已放置组件</h3><p>在桌面编辑模式中打开目录添加全部 26 种组件。未接入平台数据的类型会明确标注。</p></div>
+                <div id="overlay-placements" class="overlay-placement-list"></div>
               </section>
 
               <section class="settings-section" data-settings-section="focus-todos">
@@ -183,12 +217,19 @@
               </section>
 
               <section class="settings-section" data-settings-section="notifications">
-                <div class="settings-title"><h2>通知与历史</h2><p>Unix 不读取 Windows 通知监听器。这里提供诚实的降级状态和本地历史控制。</p></div>
-                <div class="capability-callout unavailable"><span data-icon="bell-off"></span><div><strong>应用通知监听不可用</strong><p>需要 Windows 原生通知 API。本版本不会请求通知权限，也不会显示伪造的系统通知。</p></div></div>
+                <div class="settings-title"><h2>通知、提醒与 OSD</h2><p>调用系统通知与后台提醒调度器；受理回执不等于系统已展示通知，不可用时会显示原因。</p></div>
+                <div id="notification-access" class="capability-callout degraded"><span data-icon="bell"></span><div><strong id="notification-access-title">正在检测系统通知</strong><p id="notification-access-message">正在读取平台通知适配器…</p></div><span id="notification-access-badge" class="status-badge degraded">检测中</span></div>
+                <div class="data-actions"><button id="notification-test" class="button secondary" type="button">发送测试通知</button><button id="notification-refresh" class="button secondary" type="button">刷新提醒</button></div>
+                <div class="settings-title compact-title"><h3>提醒列表</h3><p id="reminder-scheduler-status" class="muted">正在读取调度器状态…</p></div>
+                <form id="quick-reminder-form" class="inline-form"><input id="quick-reminder-text" maxlength="160" placeholder="例如：30分钟后 喝水" aria-label="快捷提醒" required><button class="button primary" type="submit">创建快捷提醒</button><button id="quick-reminder-test" class="button secondary" type="button">5 秒测试</button></form>
+                <details class="settings-details"><summary>高级提醒</summary><form id="reminder-form" class="settings-form-grid"><label>标题<input id="reminder-title" maxlength="120" required></label><label>内容<input id="reminder-body" maxlength="1000"></label><label>提醒时间<input id="reminder-due" type="datetime-local" required></label><label>重复间隔（秒，可选）<input id="reminder-repeat" type="number" min="1" max="2592000"></label><label>重复截止（可选）<input id="reminder-repeat-until" type="datetime-local"></label><button class="button primary" type="submit">创建提醒</button></form></details>
+                <div id="reminder-list" class="runtime-list"><div class="empty-state">正在读取提醒…</div></div>
+                <div class="runtime-card"><div class="section-heading"><div><h3>久坐提醒</h3><p class="muted">启用后会持续创建下一次提醒；间隔范围 5–720 分钟。</p></div><label class="switch"><input id="sedentary-toggle" type="checkbox" disabled><span></span></label></div><div class="inline-form"><label class="number-field"><input id="sedentary-interval" type="number" min="5" max="720" value="45" aria-label="久坐提醒间隔"><span>分钟</span></label><button id="sedentary-apply" class="button secondary" type="button">应用间隔</button></div><div id="sedentary-status" class="settings-note">正在读取久坐提醒状态…</div></div>
+                <div class="runtime-card"><div class="section-heading"><div><h3>屏幕提示 OSD</h3><p class="muted">通过真实应用内浮层显示短文本；无图形会话时返回不可用原因。</p></div><span id="osd-badge" class="status-badge degraded">检测中</span></div><div id="osd-status" class="settings-note">正在读取浮层能力…</div><div class="inline-form"><input id="osd-text" maxlength="160" value="Neko OSD 测试" aria-label="OSD 文本"><label class="number-field"><input id="osd-duration" type="number" min="250" max="30000" step="250" value="3000" aria-label="OSD 持续毫秒"><span>ms</span></label><button id="osd-test" class="button primary" type="button">测试 OSD</button></div></div>
                 <div class="setting-row"><div><strong>启用本地历史</strong><span>记录待办、计时与设置变更</span></div><label class="switch"><input type="checkbox" data-setting="notifications.history_enabled"><span></span></label></div>
                 <div class="setting-row"><div><strong>历史保留时间</strong><span>超过期限的条目会在下次保存时清理</span></div><label class="number-field"><input type="number" min="1" max="365" data-setting="notifications.retention_days"><span>天</span></label></div>
-                <div class="setting-row"><div><strong>提醒音效 <span class="status-badge unavailable">不可用</span></strong><span>依赖 Windows 音频与通知组件</span></div><label class="switch disabled"><input type="checkbox" data-setting="notifications.enable_sound" disabled><span></span></label></div>
-                <div class="settings-note">白名单、黑名单、设备连接提醒、按应用提醒与 OSD 均未移植，相关 Windows 设置不会出现在这里。</div>
+                <div class="setting-row"><div><strong>提醒音效 <span class="status-badge unavailable">不可用</span></strong><span>当前 Rust API 未提供声音播放命令</span></div><label class="switch disabled"><input type="checkbox" data-setting="notifications.enable_sound" disabled><span></span></label></div>
+                <div class="settings-note">系统通知监听、按应用白名单/黑名单尚未暴露跨平台命令；本地历史与设置导出仍可使用。</div>
               </section>
 
               <section class="settings-section" data-settings-section="lyrics-music">
@@ -203,8 +244,31 @@
               </section>
 
               <section class="settings-section" data-settings-section="modules">
-                <div class="settings-title"><h2>模块管理</h2><p>开关决定对应功能是否出现在界面。核心模块不可关闭。</p></div>
+                <div class="settings-title"><h2>模块与数据插件</h2><p>内置模块控制界面入口；本地数据插件由 Rust 校验 manifest/state 后安装，不执行任何脚本。</p></div>
                 <div id="module-settings" class="module-settings"></div>
+                <div class="settings-title compact-title"><h3>本地数据插件</h3><p class="muted">选择包含 manifest.json 与 state.json 的目录。安装后会复制数据并默认启用。</p></div>
+                <div class="data-actions"><button id="plugin-install" class="button primary" type="button">安装本地插件</button><button id="plugin-refresh" class="button secondary" type="button">刷新列表</button></div>
+                <div id="plugin-list" class="runtime-list"><div class="empty-state">正在读取数据插件…</div></div>
+                <div class="settings-note">原生 DLL / 脚本插件仍不可用：当前 Rust 插件服务只接受声明式数据文件，不提供代码执行入口。</div>
+              </section>
+
+              <section class="settings-section" data-settings-section="system">
+                <div class="settings-title"><h2>系统与设备</h2><p>数据来自 Rust 平台探测；空值表示适配器没有报告该指标，不会用 0 或示例数据替代。</p></div>
+                <div class="data-actions"><button id="system-refresh" class="button secondary" type="button">刷新指标</button></div>
+                <div class="metric-grid"><article class="metric-card"><span>CPU</span><strong id="system-cpu">—</strong><small id="system-adapter">检测中</small></article><article class="metric-card"><span>内存</span><strong id="system-memory">—</strong><small id="system-memory-detail">—</small></article><article class="metric-card"><span>运行时间</span><strong id="system-uptime">—</strong><small id="system-collected">—</small></article></div>
+                <div id="system-status" class="settings-note">正在读取系统指标…</div>
+                <div class="settings-title compact-title"><h3>磁盘</h3><p class="muted">容量与可用空间由系统适配器报告。</p></div><div id="disk-list" class="runtime-list"><div class="empty-state">—</div></div>
+                <div class="settings-title compact-title"><h3>网络</h3><p class="muted">首次采样可能没有速率基线，因此显示为未知。</p></div><div id="network-list" class="runtime-list"><div class="empty-state">—</div></div>
+                <div class="runtime-card"><div class="section-heading"><div><h3>电池</h3><p id="battery-status" class="muted">正在读取电池…</p></div><span id="battery-badge" class="status-badge degraded">检测中</span></div><div class="metric-grid"><article class="metric-card"><span>电量</span><strong id="battery-percent">—</strong></article><article class="metric-card"><span>充电状态</span><strong id="battery-charging">—</strong></article><article class="metric-card"><span>外部电源</span><strong id="battery-power">—</strong></article></div></div>
+                <div class="settings-title compact-title"><h3>蓝牙设备</h3><p class="muted">已配对/已知设备、连接状态与可选电量。</p></div><div id="bluetooth-list" class="runtime-list"><div class="empty-state">正在读取蓝牙设备…</div></div><div id="bluetooth-status" class="settings-note">正在检测蓝牙适配器…</div>
+                <div class="runtime-card"><div class="section-heading"><div><h3>连接提醒</h3><p class="muted">连接成功后通过真实系统通知提醒；也可单独测试通知通道。</p></div><button id="bluetooth-reminder-test" class="button secondary" type="button">测试连接提醒</button></div><div class="settings-note">自动监听配对设备连接事件尚未暴露 Tauri command，因此这里不会伪造自动订阅状态；连接结果提醒在手动连接成功后发送。</div></div>
+              </section>
+
+              <section class="settings-section" data-settings-section="data">
+                <div class="settings-title"><h2>恢复点</h2><p>恢复点保存设置文件快照与 SHA-256；回滚前会再次备份当前目标。默认不包含待办、历史或插件数据。</p></div>
+                <div id="recovery-data-directory" class="settings-note">正在读取数据目录…</div>
+                <div class="inline-form"><label class="path-field"><span>可执行文件（可选）</span><input id="recovery-executable-path" placeholder="留空则只保存 settings.json" autocomplete="off"></label><button id="recovery-create" class="button primary" type="button">创建恢复点</button><button id="recovery-refresh" class="button secondary" type="button">刷新列表</button></div>
+                <div id="recovery-list" class="runtime-list"><div class="empty-state">正在读取恢复点…</div></div>
               </section>
 
               <section class="settings-section" data-settings-section="updates">
@@ -231,6 +295,7 @@
     <form method="dialog"><h2 id="path-dialog-title">选择路径</h2><p id="path-dialog-description" class="muted"></p><input id="path-dialog-input" required autocomplete="off" spellcheck="false"><div class="dialog-actions"><button value="cancel" class="button secondary">取消</button><button id="path-dialog-confirm" value="confirm" class="button primary">确认</button></div></form>
   </dialog>
   <dialog id="confirm-dialog" class="path-dialog"><form method="dialog"><h2 id="confirm-dialog-title">确认操作</h2><p id="confirm-dialog-description" class="muted"></p><div class="dialog-actions"><button value="cancel" class="button secondary">取消</button><button id="confirm-dialog-action" value="confirm" class="button danger">确认</button></div></form></dialog>
+  <dialog id="plugin-state-dialog" class="path-dialog"><form method="dialog"><h2 id="plugin-state-title">插件状态</h2><p class="muted">以下内容来自 get_plugin_state，只读展示。</p><pre id="plugin-state-content" class="plugin-state-content"></pre><div class="dialog-actions"><button value="close" class="button secondary">关闭</button></div></form></dialog>
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
   <noscript><div class="noscript">N.E.K.O 控制中心需要启用 JavaScript。</div></noscript>
 </body>

@@ -38,6 +38,16 @@ impl Service {
             .unwrap_or(true)
     }
 
+    pub fn set_overlay_backend(
+        &self,
+        backend: neko_control_center_core::overlay::SharedOverlayBackend,
+    ) -> Result<(), String> {
+        self.lock()
+            .map_err(|error| error.to_string())?
+            .set_overlay_backend(backend);
+        Ok(())
+    }
+
     fn execute(&self, command: &str, value: Value) -> Result<Value, AppError> {
         match command {
             "get_state" => {

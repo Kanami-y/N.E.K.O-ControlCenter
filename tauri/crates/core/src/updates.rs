@@ -77,7 +77,7 @@ pub fn check_for_update(current_version: &str) -> AppResult<UpdateCheck> {
     })
 }
 
-pub fn select_platform_asset<'a>(release: &'a ReleaseInfo) -> Option<&'a ReleaseAsset> {
+pub fn select_platform_asset(release: &ReleaseInfo) -> Option<&ReleaseAsset> {
     let os = std::env::consts::OS;
     let arch = std::env::consts::ARCH;
     let prefixes: &[&str] = match (os, arch) {

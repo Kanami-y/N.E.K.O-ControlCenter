@@ -14,7 +14,9 @@ pub const IPC_READ_TIMEOUT: Duration = Duration::from_secs(5);
 pub const IPC_TOTAL_TIMEOUT: Duration = Duration::from_secs(15);
 pub const MAX_CONCURRENT_CONNECTIONS: usize = 32;
 pub const WINDOWS_PIPE_PATH: &str = r"\\.\pipe\NekoControlCenter.Native.Settings.v1";
+pub const WINDOWS_LEGACY_PIPE_PATH: &str = r"\\.\pipe\LyricIsland.Native.Settings.v1";
 pub const SOCKET_FILENAME: &str = "neko-control-center.sock";
+pub const LEGACY_SOCKET_FILENAME: &str = "neko-control-center-legacy.sock";
 
 const READ_ONLY_COMMANDS: &[&str] = &[
     "get_state",
@@ -216,6 +218,17 @@ fn connection_deadline() -> Instant {
     Instant::now() + IPC_TOTAL_TIMEOUT
 }
 
+fn is_io_error<T>(result: &AppResult<T>) -> bool {
+    result
+        .as_ref()
+        .err()
+        .is_some_and(|error| error.code == "io_error")
+}
+
+fn should_retry_read_only(command: &str) -> bool {
+    READ_ONLY_COMMANDS.contains(&command)
+}
+
 struct ConnectionSlot;
 
 impl Drop for ConnectionSlot {
@@ -227,12 +240,18 @@ impl Drop for ConnectionSlot {
 static ACTIVE_CONNECTIONS: AtomicUsize = AtomicUsize::new(0);
 
 fn try_acquire_connection_slot() -> Option<ConnectionSlot> {
-    ACTIVE_CONNECTIONS
-        .try_update(Ordering::AcqRel, Ordering::Acquire, |active| {
-            (active < MAX_CONCURRENT_CONNECTIONS).then_some(active + 1)
-        })
-        .ok()
-        .map(|_| ConnectionSlot)
+    loop {
+        let current = ACTIVE_CONNECTIONS.load(Ordering::Acquire);
+        if current >= MAX_CONCURRENT_CONNECTIONS {
+            return None;
+        }
+        if ACTIVE_CONNECTIONS
+            .compare_exchange(current, current + 1, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            return Some(ConnectionSlot);
+        }
+    }
 }
 
 /// Platform IPC endpoint.  Linux uses XDG_RUNTIME_DIR with a private cache
@@ -255,7 +274,7 @@ pub fn endpoint_path() -> PathBuf {
                 return candidate;
             }
         }
-        return std::env::temp_dir().join(SOCKET_FILENAME);
+        std::env::temp_dir().join(SOCKET_FILENAME)
     }
     #[cfg(target_os = "macos")]
     {
@@ -402,7 +421,7 @@ mod unix_transport {
                         &mut length,
                     )
                 };
-                return result == 0 && credential.uid == unsafe { libc::geteuid() };
+                result == 0 && credential.uid == unsafe { libc::geteuid() }
             }
             #[cfg(target_os = "macos")]
             {
@@ -433,21 +452,35 @@ mod unix_transport {
 
     impl IpcClient {
         pub fn request(command: &str, value: Value) -> AppResult<Value> {
-            let result = Self::request_once(command, value.clone());
-            if READ_ONLY_COMMANDS.contains(&command)
-                && result
-                    .as_ref()
-                    .err()
-                    .is_some_and(|error| error.code == "io_error")
-            {
-                return Self::request_once(command, value);
+            Self::request_with_paths(
+                command,
+                value,
+                &endpoint_path(),
+                &endpoint_path().with_file_name(LEGACY_SOCKET_FILENAME),
+            )
+        }
+
+        pub(super) fn request_with_paths(
+            command: &str,
+            value: Value,
+            primary_path: &Path,
+            legacy_path: &Path,
+        ) -> AppResult<Value> {
+            let result = Self::request_once_at(command, value.clone(), primary_path);
+            if command == "get_state" && result.is_err() {
+                if let Ok(state) = Self::request_once_at(command, value.clone(), legacy_path) {
+                    return Ok(state);
+                }
+            }
+            if should_retry_read_only(command) && is_io_error(&result) {
+                return Self::request_once_at(command, value, primary_path);
             }
             result
         }
 
-        fn request_once(command: &str, value: Value) -> AppResult<Value> {
+        fn request_once_at(command: &str, value: Value, path: &Path) -> AppResult<Value> {
             let deadline = connection_deadline();
-            let mut stream = UnixStream::connect(endpoint_path())?;
+            let mut stream = UnixStream::connect(path)?;
             stream.set_read_timeout(Some(
                 IPC_READ_TIMEOUT.min(deadline.saturating_duration_since(Instant::now())),
             ))?;
@@ -521,20 +554,34 @@ mod windows_transport {
 
     impl IpcClient {
         pub fn request(command: &str, value: Value) -> AppResult<Value> {
-            let result = Self::request_once(command, value.clone());
-            if READ_ONLY_COMMANDS.contains(&command)
-                && result
-                    .as_ref()
-                    .err()
-                    .is_some_and(|error| error.code == "io_error")
-            {
-                return Self::request_once(command, value);
+            Self::request_with_paths(
+                command,
+                value,
+                Path::new(WINDOWS_PIPE_PATH),
+                Path::new(WINDOWS_LEGACY_PIPE_PATH),
+            )
+        }
+
+        pub(super) fn request_with_paths(
+            command: &str,
+            value: Value,
+            primary_path: &Path,
+            legacy_path: &Path,
+        ) -> AppResult<Value> {
+            let result = Self::request_once_at(command, value.clone(), primary_path);
+            if command == "get_state" && result.is_err() {
+                if let Ok(state) = Self::request_once_at(command, value.clone(), legacy_path) {
+                    return Ok(state);
+                }
+            }
+            if should_retry_read_only(command) && is_io_error(&result) {
+                return Self::request_once_at(command, value, primary_path);
             }
             result
         }
 
-        fn request_once(command: &str, value: Value) -> AppResult<Value> {
-            let mut stream = Stream::connect(Path::new(WINDOWS_PIPE_PATH))?;
+        fn request_once_at(command: &str, value: Value, path: &Path) -> AppResult<Value> {
+            let mut stream = Stream::connect(path)?;
             let request = Request {
                 version: IPC_VERSION,
                 command: command.into(),
@@ -686,6 +733,135 @@ mod tests {
                 .code,
             "ipc_frame_too_large"
         );
+    }
+
+    #[test]
+    fn overlay_writes_are_never_retried_or_legacy_fallback_targets() {
+        assert!(should_retry_read_only("get_state"));
+        assert!(!should_retry_read_only("apply_overlay_settings"));
+        assert!(!should_retry_read_only("set_overlay_visible"));
+        assert!(is_io_error::<Value>(&Err(AppError::io("offline"))));
+        assert!(!is_io_error::<Value>(&Err(AppError::invalid(
+            "bad request"
+        ))));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_get_state_falls_back_to_legacy_socket() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::path::PathBuf::from("/tmp")
+            .join(format!("ncc-ipc-legacy-{}-{nonce}", std::process::id()));
+        fs_create_private(&directory);
+        let primary_path = directory.join("missing.sock");
+        let legacy_path = directory.join(LEGACY_SOCKET_FILENAME);
+        let listener = IpcListener::bind_at(&legacy_path).unwrap();
+        assert_eq!(
+            fs::metadata(&legacy_path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let server = std::thread::spawn(move || {
+            let mut stream = listener.accept().unwrap();
+            let request = stream.read_request().unwrap();
+            assert_eq!(request.command, "get_state");
+            stream
+                .write_response(&Response::success(json!({"legacy": true})))
+                .unwrap();
+        });
+        let state = super::unix_transport::IpcClient::request_with_paths(
+            "get_state",
+            json!({}),
+            &primary_path,
+            &legacy_path,
+        )
+        .unwrap();
+        assert_eq!(state, json!({"legacy": true}));
+        server.join().unwrap();
+        fs_remove_private(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_get_state_falls_back_after_primary_application_error() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::path::PathBuf::from("/tmp").join(format!(
+            "ncc-ipc-primary-error-{}-{nonce}",
+            std::process::id()
+        ));
+        fs_create_private(&directory);
+        let primary_path = directory.join("primary.sock");
+        let legacy_path = directory.join(LEGACY_SOCKET_FILENAME);
+        let primary = IpcListener::bind_at(&primary_path).unwrap();
+        let legacy = IpcListener::bind_at(&legacy_path).unwrap();
+        let primary_server = std::thread::spawn(move || {
+            let mut stream = primary.accept().unwrap();
+            let _ = stream.read_request().unwrap();
+            stream
+                .write_response(&Response::failure(AppError::internal("primary diagnostic")))
+                .unwrap();
+        });
+        let legacy_server = std::thread::spawn(move || {
+            let mut stream = legacy.accept().unwrap();
+            let _ = stream.read_request().unwrap();
+            stream
+                .write_response(&Response::success(json!({"legacy": "after-error"})))
+                .unwrap();
+        });
+        let state = super::unix_transport::IpcClient::request_with_paths(
+            "get_state",
+            json!({}),
+            &primary_path,
+            &legacy_path,
+        )
+        .unwrap();
+        assert_eq!(state, json!({"legacy": "after-error"}));
+        primary_server.join().unwrap();
+        legacy_server.join().unwrap();
+        fs_remove_private(&directory);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_legacy_failure_preserves_primary_io_diagnostic() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::path::PathBuf::from("/tmp").join(format!(
+            "ncc-ipc-legacy-error-{}-{nonce}",
+            std::process::id()
+        ));
+        fs_create_private(&directory);
+        let primary_path = directory.join("missing.sock");
+        let legacy_path = directory.join(LEGACY_SOCKET_FILENAME);
+        let listener = IpcListener::bind_at(&legacy_path).unwrap();
+        let server = std::thread::spawn(move || {
+            let mut stream = listener.accept().unwrap();
+            let _ = stream.read_request().unwrap();
+            stream
+                .write_response(&Response::failure(AppError::invalid("legacy diagnostic")))
+                .unwrap();
+        });
+        let error = super::unix_transport::IpcClient::request_with_paths(
+            "get_state",
+            json!({}),
+            &primary_path,
+            &legacy_path,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "io_error");
+        server.join().unwrap();
+        fs_remove_private(&directory);
     }
 
     #[cfg(unix)]

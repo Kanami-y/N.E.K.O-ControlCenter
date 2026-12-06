@@ -8,7 +8,7 @@
 
 - Windows 继续使用 `Rust/Cargo.toml`、`Go/`、原生 DLL 模块和 `windows-release.yml`。
 - Linux/macOS 只构建 `tauri/` workspace；任何 Cargo 命令都在该目录或显式指向 `tauri/Cargo.toml` 执行。
-- 第一版**不是 Windows 功能的 1:1 移植**。核心控制台能力优先，依赖 Windows API、客户端数据库或专有硬件的功能按平台能力降级或隐藏。
+- 目标是把控制中心的完整产品功能带到 Linux/macOS，包括灵动岛与独立桌面组件。只有依赖 Windows API、其他应用私有数据库或专有硬件的部分按平台能力降级或隐藏，并在运行时明确标注。
 - 所有平台能力必须可由运行时查询；界面不得把“未实现”显示成真实数据，也不得在缺少平台适配时伪造电量、媒体状态或通知。
 - CI 只生成预览 artifacts，不读取签名 secrets，不创建 GitHub Release，也不修改 Windows 发布产物。
 
@@ -26,7 +26,7 @@
     ├── Cargo.toml            [workspace]
     ├── crates/
     │   ├── core/             跨平台领域模型、状态机、存储与 IPC 逻辑
-    │   ├── services/         天气、邮件、在线歌词、额度与目录服务
+    │   ├── services/         天气、邮件、在线歌词、额度、桌面服务、数据插件与恢复点
     │   └── media/            Linux MPRIS / macOS AppleScript 媒体适配
     ├── app/                  Tauri 应用壳、命令注册、平台适配
     ├── ui/                   静态 HTML/CSS/JS，无 Node 构建步骤
@@ -48,7 +48,13 @@
 
 核心 crate 保持平台无关；需要系统 API 的代码通过适配层接入。构建产物中的 `capabilities` 是前端和本地 IPC 客户端判断功能是否可用的统一来源。
 
-### 2.2 与 Windows 的关系
+### 2.2 灵动岛与桌面组件层
+
+跨平台覆盖层由单个 Tauri 进程内的多个透明 WebView 组成：`island-visual` 负责纯视觉，`island-input` 在用户显式交互时接收输入，`desktop-canvas` 负责 26 类桌面组件目录（25 类真实渲染，用机时长为配置预览），`widget-input` 是布局/配置窗口。普通桌面组件默认点击穿透；编辑模式才启用拖拽和配置。灵动岛状态机统一媒体、歌词、待办、专注、通知、提醒与数据插件活动，并保留 Normal/Strip/Mini/Card 四种形态。
+
+覆盖层位置、布局、可见性和组件目录持久化在应用数据目录；平台层只报告真实能力。Wayland 的定位、全屏、前台应用与锁定键识别，macOS 的其他应用通知读取，以及 Unix 的 Windows DLL 热更新均不会被伪造为可用。
+
+### 2.3 与 Windows 的关系
 
 跨平台版本不读取 Windows 的通知数据库，不加载 `dotisle_*.dll`，也不调用 Windows 更新助手。两个体系可以安装在同一台机器上，但使用不同的应用身份和数据目录，不应同时写同一份数据。Windows 的 `--workspace` 构建仍然从仓库根目录或 `Rust/`  workspace 解析，不会包含 `tauri/`。
 
@@ -62,30 +68,31 @@
 
 ### 3.1 功能矩阵
 
-| 功能 | Windows 现有版本 | Linux 第一版 | macOS 第一版 |
+| 功能 | Windows 现有版本 | Linux 跨平台版 | macOS 跨平台版 |
 | --- | --- | --- | --- |
 | 控制中心主窗口、主题与基础设置 | 支持 | 支持 | 支持 |
 | 待办、专注/计时、历史与统计 | 支持 | 支持 | 支持 |
 | 设置导入/导出、打开数据目录 | 支持 | 支持 | 支持 |
-| 本地数据插件（manifest + JSON） | 支持 | 不可用：第一版仅内置模块，不提供外部 JS/manifest 插件 API | 不可用：第一版仅内置模块，不提供外部 JS/manifest 插件 API |
+| 本地数据插件（manifest + JSON） | 支持 | 支持 API v1；不执行插件代码 | 支持 API v1；不执行插件代码 |
 | 音乐信息与播放控制 | 支持，依赖播放器接口 | 降级：MPRIS 运行时探测，仅在成功连接播放器时报告能力 | 降级：AppleScript 运行时探测，仅在成功连接播放器时报告能力 |
 | 本地歌词解析、列表与读取 | 支持 | 支持 LRC/纯文本、同步偏移与受限目录读取 | 支持 LRC/纯文本、同步偏移与受限目录读取 |
 | 在线歌词服务层 | 支持，受服务与播放器接口影响 | 降级：LRCLIB/公开元数据服务已实现，当前 UI 仅展示能力目录，不自动联网 | 降级：LRCLIB/公开元数据服务已实现，当前 UI 仅展示能力目录，不自动联网 |
 | 天气服务层 | 支持 | 降级：7 个来源已实现，当前 UI 仅展示能力目录，不自动联网 | 降级：7 个来源已实现，当前 UI 仅展示能力目录，不自动联网 |
 | 在线更新检查与受控下载 | 支持 | 支持受限：仅 stable 官方发布；SHA-256 校验后暂存，不自动执行或安装 | 支持受限：仅 stable 官方发布；SHA-256 校验后暂存，不自动执行或安装 |
 | 托盘与单实例 | 支持 | 支持 Tauri 托盘、单实例与本地 IPC | 支持 Tauri 托盘、单实例与本地 IPC |
-| 开机自启 | 支持 | 降级：记录设置，但不自动完成 OS 注册 | 降级：记录设置，但不自动完成 OS 注册 |
-| Windows 同款灵动岛/独立桌面组件 | 支持 | 不可用：不创建 Windows 同款桌面组件层 | 不可用：不创建 Windows 同款桌面组件层 |
+| 开机自启 | 支持 | 支持常规桌面注册；Flatpak/只读安装需宿主入口 | 支持 LaunchAgent；沙箱安装需宿主入口 |
+| 灵动岛 | 支持 | 支持多透明窗口、Normal/Strip/Mini/Card、媒体/歌词/待办/专注/通知/插件组件；Wayland 全屏与置顶受限 | 支持多透明窗口、Normal/Strip/Mini/Card；不读取其他应用通知 |
+| 独立桌面组件 | 支持 | 支持 26 类组件目录（25 类真实渲染，用机时长为配置预览）、布局编辑、拖拽/点击穿透、多显示器；Wayland 定位受限 | 支持 26 类组件目录（25 类真实渲染，用机时长为配置预览）、布局编辑、拖拽/点击穿透、多显示器 |
 | 微信/飞书/钉钉/企业微信通知监听 | 支持，依赖客户端与系统 | 不可用：不读取 Linux 客户端数据库或通知内容 | 不可用：不读取 macOS 客户端数据库或通知内容 |
-| 应用内待办/专注提醒 | 支持 | 降级：核心计时/待办状态可用，不承诺系统通知投递 | 降级：核心计时/待办状态可用，不承诺系统通知投递 |
-| 锁定键、静音、触控板 OSD | 支持 | 不可用 | 不可用 |
-| 蓝牙设备连接提醒 | 支持 | 不可用：第一版不实现 BlueZ 设备监听 | 不可用：第一版不实现 IOBluetooth 设备监听 |
-| 设备电量 | 支持，依赖 Windows/设备 API | 不可用：第一版未提供可靠设备适配 | 不可用：第一版未提供可靠设备适配 |
+| 应用内待办/专注提醒 | 支持 | 支持定时/待办/专注/快捷/久坐提醒、贪睡、重启补发；通知 daemon 不可用时显式失败 | 支持同等调度；系统通知权限不足时显式失败 |
+| 锁定键、静音、触控板 OSD | 支持 | 降级：支持 X11 可读键与常用 OSD 事件；Wayland 前台键/锁定键/置顶受限 | 降级：支持媒体/音量等主要事件，不读取其他应用通知 |
+| 蓝牙设备连接提醒 | 支持 | 降级：BlueZ 已配对设备连接可监听，电量依赖设备属性 | 降级：IOBluetooth 已配对设备连接可监听，电量依赖设备属性 |
+| 设备电量 | 支持，依赖 Windows/设备 API | 支持 sysinfo 可读电量；未知值不伪造 | 支持 IOKit/pmset 可读电量；未知值不伪造 |
 | Windows 材质、云母、动态取色 | 支持 | 降级：使用跨平台纯色/主题效果 | 降级：使用跨平台纯色/主题效果 |
 | DLL 模块替换与模块热更新 | 支持 | 不可用：Unix 不加载 Windows DLL | 不可用：Unix 不加载 Windows DLL |
-| 自动安装更新与失败回滚 | Windows 更新器支持 | 不可用：第一版使用手动换包 | 不可用：第一版使用手动换包 |
+| 自动安装更新与失败回滚 | Windows 更新器支持 | 支持受控暂存、恢复点与回滚；deb/只读/沙箱安装需用户手动确认 | 支持受控暂存、恢复点与回滚；签名公证后的安装由用户确认 |
 
-Windows 的本地数据插件协议不会自动成为 Unix 的外部插件 API。Linux/macOS 第一版只提供内置模块；Windows 的 `moduleReady`、`moduleErrors` 状态在 Unix 上保持 unknown/N/A，不得伪装成可用模块。Unix 的 `software_update` 能力表示官方发布查询与受控暂存，不代表 Windows DLL 更新器或自动安装器。`moduleRefresh`、`checkUpdate` 只有在主 Tauri endpoint 可响应时才允许执行。
+Unix 使用自己的 API v1 数据插件协议（manifest + 实时 JSON state），不会加载 Windows `dotisle_*.dll`，也不会执行插件目录中的代码。Windows 的 `moduleReady`、`moduleErrors` 仍保持 Windows 语义；Unix 通过 `dataPlugins`、`desktopServices`、`overlay` capability 报告真实能力。`software_update` 表示官方发布查询、受控暂存与恢复点回滚，不代表 Windows DLL 更新器。所有系统能力均以运行时探测结果为准。
 
 ## 4. 数据目录与文件边界
 
@@ -382,7 +389,8 @@ sha256sum -c SHA256SUMS
 
 ## 10. 已知限制
 
-- 第一版不是 Windows 功能 1:1；桌面组件层、Windows 通知监听、OSD、蓝牙和 DLL 热更新在 Unix 上不可用。
+- 本地验证命令为 `cargo test --workspace`、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、六个覆盖层脚本的 `node --check` 与两个 Node 测试文件的 `node --test`。当前单元测试共 184 项（app 44、core 53、media 30、services 57）；Linux arm64 `.deb` 已在 Tauri 2.8.5 依赖下完成 release 构建。
+- 跨平台版已提供灵动岛、26 类桌面组件目录（25 类真实渲染，用机时长为配置预览）、提醒、系统通知投递、X11/macOS OSD、蓝牙、电池、自启、数据插件与恢复点。Wayland 前台/锁定键、Flatpak 宿主自启、macOS 读取其他应用通知、Unix 加载 Windows DLL 等仍按平台限制降级或不可用。
 - 本地歌词可读取，但在线补全、播放器同步、媒体控制、设备电量和系统通知没有 Unix 适配时必须保持不可用，不能以占位数据伪装为支持。
 - Linux 依赖 WebKitGTK 4.1；过旧或非标准发行版可能缺少运行库。`.AppImage` 也不能免除所有系统库要求。
 - macOS CI 产物是 ad-hoc 签名，未经 Developer ID 公证；正式分发前必须完成签名、公证和 stapler。

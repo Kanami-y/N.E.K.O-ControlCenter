@@ -67,7 +67,7 @@ Windows 10 / 11 · x64 · 原生桌面应用
 | Linux arm64 | `ubuntu-24.04-arm` | `.deb`、`.AppImage` |
 | macOS arm64 | `macos-15` | `.app`、`.dmg`（ad-hoc 签名） |
 
-第一版**不是 Windows 功能的 1:1 移植**。控制中心核心状态、待办、专注、历史和设置跨平台提供；桌面组件、Windows 通知监听、OSD、蓝牙以及 DLL 热更新按平台能力降级或暂不可用。Linux/macOS 预览产物由 [跨平台构建工作流](.github/workflows/cross-platform.yml) 上传为 Actions artifacts，不代表已经正式发布。
+跨平台版提供控制中心、灵动岛、26 类桌面组件目录（25 类真实渲染，用机时长为配置预览）、待办/专注/提醒、系统通知投递、OSD、蓝牙、电池、开机自启、本地数据插件、更新暂存与恢复点回滚。Wayland 前台/锁定键、Flatpak 宿主自启、macOS 读取其他应用通知和 Unix 加载 Windows DLL 等仍按平台限制降级或不可用。Linux/macOS 预览产物由 [跨平台构建工作流](.github/workflows/cross-platform.yml) 上传为 Actions artifacts，不代表已经正式发布。
 
 架构、能力矩阵、数据目录、IPC、构建打包、签名校验与回滚说明见 [跨平台文档](docs/CROSS-PLATFORM.md)。
 

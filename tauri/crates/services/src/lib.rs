@@ -1,8 +1,12 @@
 //! 跨平台业务服务。模块导入不访问网络、不读取凭据、不启动系统监听。
+pub mod autostart;
+pub mod desktop;
 pub mod lyrics_online;
 pub mod mail;
 pub mod notifications;
+pub mod plugins;
 pub mod quota;
+pub mod recovery;
 pub mod weather;
 pub mod widgets;
 
@@ -95,6 +99,31 @@ pub fn service_capabilities() -> ServiceCapabilities {
             detail: "26 个内置小组件目录，Original 风格，最多 16 个；渲染由宿主负责".into(),
         },
         CapabilityItem {
+            name: "plugins.data".into(),
+            state: CapabilityState::Implemented,
+            detail: "数据插件 API v1：仅读取 manifest/state，不执行代码，最多 32 个插件".into(),
+        },
+        CapabilityItem {
+            name: "autostart".into(),
+            state: CapabilityState::Implemented,
+            detail: "Linux Desktop Entry、macOS LaunchAgent 与 Windows HKCU Run 注册".into(),
+        },
+        CapabilityItem {
+            name: "recovery.points".into(),
+            state: CapabilityState::Implemented,
+            detail: "设置与可选可执行文件的本地恢复点、原子回滚和回滚前备份".into(),
+        },
+        CapabilityItem {
+            name: "desktop.system_metrics".into(),
+            state: CapabilityState::RequiresIntegration,
+            detail: "系统指标契约与校验已实现；Linux/macOS 采集由宿主适配 Provider".into(),
+        },
+        CapabilityItem {
+            name: "desktop.bluetooth".into(),
+            state: CapabilityState::RequiresIntegration,
+            detail: "蓝牙设备契约与校验已实现；Linux/macOS 采集由宿主适配 Provider".into(),
+        },
+        CapabilityItem {
             name: "windows.local".into(),
             state: if cfg!(windows) {
                 CapabilityState::RequiresIntegration
@@ -135,18 +164,43 @@ pub fn atomic_write_json(
     path: &Path,
     value: &serde_json::Value,
 ) -> Result<(), neko_control_center_core::AppError> {
+    let bytes = serde_json::to_vec(value)?;
+    atomic_write_bytes(path, &bytes, 0o600)
+}
+
+/// 在同目录临时文件中完整写入并 sync 后原子替换目标。
+/// `unix_mode` 仅用于需要用户私有权限的配置；Windows 使用继承的 ACL。
+pub(crate) fn atomic_write_bytes(
+    path: &Path,
+    bytes: &[u8],
+    unix_mode: u32,
+) -> Result<(), neko_control_center_core::AppError> {
+    use std::io::Write;
+
     let parent = path
         .parent()
-        .ok_or_else(|| ServiceError::Configuration("缓存路径缺少父目录".into()))?;
+        .ok_or_else(|| ServiceError::Configuration("目标路径缺少父目录".into()))?;
     std::fs::create_dir_all(parent)?;
-    let bytes = serde_json::to_vec(value)?;
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    use std::io::Write;
-    temporary.write_all(&bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        temporary
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(unix_mode))?;
+    }
+    #[cfg(not(unix))]
+    let _ = unix_mode;
+    temporary.write_all(bytes)?;
     temporary.as_file().sync_all()?;
     temporary
         .persist(path)
-        .map_err(|e| neko_control_center_core::AppError::io(format!("写入缓存失败：{e}")))?;
+        .map_err(|e| neko_control_center_core::AppError::io(format!("原子写入失败：{e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(unix_mode))?;
+    }
     Ok(())
 }
 

@@ -1,12 +1,53 @@
 use crate::error::{AppError, AppResult};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
 
-pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
+pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
 pub const MAX_LOCAL_FOLDERS: usize = 32;
 pub const MAX_RULE_ENTRIES: usize = 128;
+pub const MAX_ISLAND_COMPONENTS: usize = 16;
+pub const MAX_DESKTOP_WIDGETS: usize = 16;
+pub const MIN_ISLAND_OFFSET: i32 = -10_000;
+pub const MAX_ISLAND_OFFSET: i32 = 10_000;
+
+/// The portable core cannot depend on the services crate (services already
+/// depends on core), so the widget catalog IDs that settings may reference are
+/// kept here as the stable wire-level whitelist.
+pub const WIDGET_CATALOG_IDS: [&str; 26] = [
+    "clock",
+    "calendar",
+    "todos",
+    "focus",
+    "music",
+    "system",
+    "note",
+    "anniversary",
+    "weather",
+    "today",
+    "battery",
+    "storage",
+    "world-clock",
+    "launcher",
+    "focus-stats",
+    "wireless",
+    "schedule",
+    "screen-time",
+    "photo-frame",
+    "dropzone",
+    "system-pro",
+    "analog-clock",
+    "activity-rings",
+    "quick-dock",
+    "quote",
+    "app-folder",
+];
+
+pub fn is_widget_catalog_id(id: &str) -> bool {
+    WIDGET_CATALOG_IDS.contains(&id)
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -15,6 +56,135 @@ pub enum Theme {
     System,
     Light,
     Dark,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum IslandTheme {
+    #[default]
+    Inherit,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum IslandAnchor {
+    TopLeft,
+    #[default]
+    TopCenter,
+    TopRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WidgetSize {
+    #[default]
+    Small,
+    Medium,
+    Large,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WidgetStyle {
+    #[default]
+    Original,
+}
+
+/// Lightweight desktop-widget placement DTO.  The services crate owns the
+/// renderer metadata; core owns only the persisted, validated wire shape.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct DesktopWidgetPlacement {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub widget_type: String,
+    pub size: WidgetSize,
+    pub style: WidgetStyle,
+    /// Caller-provided configuration.  Core never invents demo data.
+    pub config: Value,
+}
+
+impl DesktopWidgetPlacement {
+    pub fn new(id: impl Into<String>, widget_type: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            widget_type: widget_type.into(),
+            ..Self::default()
+        }
+    }
+}
+
+/// Compatibility alias for callers that refer to the persisted DTO simply as
+/// a placement.
+pub type Placement = DesktopWidgetPlacement;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct IslandPosition {
+    pub anchor: IslandAnchor,
+    pub offset_x: i32,
+    pub offset_y: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct IslandBehavior {
+    pub always_on_top: bool,
+    pub hover_expand: bool,
+    pub click_through: bool,
+    pub hide_when_fullscreen: bool,
+    pub pause_animations_when_hidden: bool,
+}
+
+impl Default for IslandBehavior {
+    fn default() -> Self {
+        Self {
+            always_on_top: true,
+            hover_expand: true,
+            click_through: false,
+            hide_when_fullscreen: true,
+            pause_animations_when_hidden: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct IslandSettings {
+    pub enabled: bool,
+    #[serde(deserialize_with = "deserialize_island_components")]
+    pub components: Vec<String>,
+    pub theme: IslandTheme,
+    pub display: String,
+    pub position: IslandPosition,
+    pub behavior: IslandBehavior,
+}
+
+impl Default for IslandSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            components: vec!["clock".into(), "music".into()],
+            theme: IslandTheme::Inherit,
+            display: String::new(),
+            position: IslandPosition::default(),
+            behavior: IslandBehavior::default(),
+        }
+    }
+}
+
+impl IslandSettings {
+    /// Deduplicate catalog IDs while preserving the first occurrence.  This is
+    /// also used for programmatically constructed settings before validation.
+    pub fn normalize_components(&mut self) {
+        let mut seen = HashSet::new();
+        self.components
+            .retain(|component| seen.insert(component.clone()));
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,6 +350,8 @@ pub struct Settings {
     pub notifications: NotificationSettings,
     pub music: MusicSettings,
     pub updates: UpdateSettings,
+    pub island: IslandSettings,
+    pub desktop_widgets: Vec<DesktopWidgetPlacement>,
     pub modules: BTreeMap<ModuleId, bool>,
 }
 
@@ -243,6 +415,8 @@ impl Default for Settings {
                 check_interval_hours: 24,
                 channel: "stable".into(),
             },
+            island: IslandSettings::default(),
+            desktop_widgets: Vec::new(),
             modules,
         }
     }
@@ -300,6 +474,8 @@ impl Settings {
         if !matches!(self.updates.channel.as_str(), "stable" | "beta") {
             return Err(AppError::invalid("更新通道只能是 stable 或 beta"));
         }
+        validate_island_settings(&self.island)?;
+        validate_desktop_widgets(&self.desktop_widgets)?;
         for id in ModuleId::ALL {
             let enabled = *self.modules.get(&id).unwrap_or(&true);
             if id == ModuleId::Core && !enabled {
@@ -312,9 +488,19 @@ impl Settings {
     /// Fill fields added by migrations, force the current schema version, and
     /// validate before the caller writes anything to disk.
     pub fn migrate(mut self) -> AppResult<Self> {
-        if self.schema_version == 0 {
+        if self.schema_version > SETTINGS_SCHEMA_VERSION {
+            return Err(AppError::new(
+                "settings_schema_too_new",
+                format!(
+                    "设置 schema {} 高于支持的 {SETTINGS_SCHEMA_VERSION}；已保留原文件，未降级覆盖",
+                    self.schema_version
+                ),
+            ));
+        }
+        if self.schema_version < SETTINGS_SCHEMA_VERSION {
             self.schema_version = SETTINGS_SCHEMA_VERSION;
         }
+        self.island.normalize_components();
         if self.appearance.component_style.is_empty() {
             self.appearance.component_style = "original".into();
         }
@@ -349,6 +535,16 @@ impl Settings {
     pub fn apply_patch(&mut self, patch: Value) -> AppResult<Self> {
         if !patch.is_object() {
             return Err(AppError::invalid("设置补丁必须是 JSON object"));
+        }
+        if let Some(version) = patch.get("schema_version").and_then(Value::as_u64) {
+            if version > SETTINGS_SCHEMA_VERSION as u64 {
+                return Err(AppError::new(
+                    "settings_schema_too_new",
+                    format!(
+                        "设置 schema {version} 高于支持的 {SETTINGS_SCHEMA_VERSION}；拒绝降级覆盖"
+                    ),
+                ));
+            }
         }
         let mut merged = serde_json::to_value(&*self)?;
         merge_objects(&mut merged, patch);
@@ -399,6 +595,74 @@ fn validate_hex_color(value: &str) -> AppResult<()> {
         return Err(AppError::invalid("强调色必须是 #RGB、#RRGGBB 或 #RRGGBBAA"));
     }
     Ok(())
+}
+
+fn validate_island_settings(island: &IslandSettings) -> AppResult<()> {
+    if island.components.len() > MAX_ISLAND_COMPONENTS {
+        return Err(AppError::invalid(format!(
+            "灵动岛最多启用 {MAX_ISLAND_COMPONENTS} 个组件"
+        )));
+    }
+    let mut seen = HashSet::new();
+    for component in &island.components {
+        if !is_widget_catalog_id(component) {
+            return Err(AppError::invalid(format!("未知灵动岛组件 ID: {component}")));
+        }
+        if !seen.insert(component.as_str()) {
+            return Err(AppError::invalid(format!(
+                "灵动岛组件 ID 不能重复: {component}"
+            )));
+        }
+    }
+    if !island.display.trim().is_empty() && island.display.len() > 256 {
+        return Err(AppError::invalid("灵动岛显示 ID 不能超过 256 字节"));
+    }
+    if !(MIN_ISLAND_OFFSET..=MAX_ISLAND_OFFSET).contains(&island.position.offset_x)
+        || !(MIN_ISLAND_OFFSET..=MAX_ISLAND_OFFSET).contains(&island.position.offset_y)
+    {
+        return Err(AppError::invalid("灵动岛偏移必须在 -10000 到 10000 之间"));
+    }
+    Ok(())
+}
+
+fn validate_desktop_widgets(widgets: &[DesktopWidgetPlacement]) -> AppResult<()> {
+    if widgets.len() > MAX_DESKTOP_WIDGETS {
+        return Err(AppError::invalid(format!(
+            "桌面组件最多 {MAX_DESKTOP_WIDGETS} 个"
+        )));
+    }
+    let mut ids = HashSet::new();
+    for widget in widgets {
+        if widget.id.trim().is_empty() {
+            return Err(AppError::invalid("桌面组件实例 ID 不能为空"));
+        }
+        if widget.id.len() > 128 {
+            return Err(AppError::invalid("桌面组件实例 ID 不能超过 128 字节"));
+        }
+        if !ids.insert(widget.id.as_str()) {
+            return Err(AppError::invalid(format!(
+                "桌面组件实例 ID 不能重复: {}",
+                widget.id
+            )));
+        }
+        if !is_widget_catalog_id(&widget.widget_type) {
+            return Err(AppError::invalid(format!(
+                "未知桌面组件类型: {}",
+                widget.widget_type
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn deserialize_island_components<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let mut components = Vec::<String>::deserialize(deserializer)?;
+    let mut seen = HashSet::new();
+    components.retain(|component| seen.insert(component.clone()));
+    Ok(components)
 }
 
 fn merge_objects(target: &mut Value, patch: Value) {
@@ -472,5 +736,132 @@ mod tests {
             .unwrap();
         assert_eq!(next.appearance.theme, Theme::Dark);
         assert_eq!(next.appearance.accent_color, "#123456");
+    }
+
+    #[test]
+    fn island_defaults_are_disabled_and_deterministic() {
+        let settings = Settings::default();
+        settings.validate().unwrap();
+        assert_eq!(settings.schema_version, 2);
+        assert!(!settings.island.enabled);
+        assert_eq!(settings.island.components, vec!["clock", "music"]);
+        assert_eq!(settings.island.theme, IslandTheme::Inherit);
+        assert_eq!(settings.island.display, "");
+        assert_eq!(settings.island.position.anchor, IslandAnchor::TopCenter);
+        assert_eq!(settings.island.position.offset_x, 0);
+        assert_eq!(settings.island.position.offset_y, 0);
+        assert!(settings.island.behavior.always_on_top);
+        assert!(settings.island.behavior.hover_expand);
+        assert!(!settings.island.behavior.click_through);
+        assert!(settings.island.behavior.hide_when_fullscreen);
+        assert!(settings.island.behavior.pause_animations_when_hidden);
+        assert!(settings.desktop_widgets.is_empty());
+    }
+
+    #[test]
+    fn schema_one_migrates_to_overlay_defaults() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        let object = legacy.as_object_mut().unwrap();
+        object.insert("schema_version".into(), json!(1));
+        object.remove("island");
+        object.remove("desktop_widgets");
+        let migrated = Settings::migrate(serde_json::from_value(legacy).unwrap()).unwrap();
+        assert_eq!(migrated.schema_version, 2);
+        assert!(!migrated.island.enabled);
+        assert_eq!(migrated.island.components, vec!["clock", "music"]);
+        assert!(migrated.desktop_widgets.is_empty());
+    }
+
+    #[test]
+    fn island_components_dedupe_preserving_first_occurrence() {
+        let settings: Settings = serde_json::from_value(json!({
+            "schema_version": 2,
+            "island": {
+                "components": ["music", "clock", "music", "calendar", "clock"]
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            settings.island.components,
+            vec!["music", "clock", "calendar"]
+        );
+        settings.validate().unwrap();
+    }
+
+    #[test]
+    fn island_rejects_unknown_ids_overflow_and_invalid_anchor() {
+        let mut settings = Settings::default();
+        assert!(settings
+            .apply_patch(json!({"island": {"components": ["not-a-widget"]}}))
+            .is_err());
+        let too_many: Vec<String> = (0..17).map(|index| format!("widget-{index}")).collect();
+        assert!(settings
+            .apply_patch(json!({"island": {"components": too_many}}))
+            .is_err());
+        assert!(settings
+            .apply_patch(json!({"island": {"position": {"anchor": "diagonal"}}}))
+            .is_err());
+        assert!(settings
+            .apply_patch(json!({"island": {"position": {"offset_x": -10001}}}))
+            .is_err());
+        assert!(settings
+            .apply_patch(json!({"island": {"position": {"offset_y": 10001}}}))
+            .is_err());
+        assert!(settings
+            .apply_patch(json!({"island": {"unexpected": true}}))
+            .is_err());
+    }
+
+    #[test]
+    fn desktop_widget_placements_validate_ids_and_catalog_types() {
+        let mut settings = Settings::default();
+        let next = settings
+            .apply_patch(json!({
+                "desktop_widgets": [{
+                    "id": "clock-1",
+                    "type": "clock",
+                    "size": "large",
+                    "style": "Original",
+                    "config": {"timezone": "UTC"}
+                }]
+            }))
+            .unwrap();
+        assert_eq!(next.desktop_widgets.len(), 1);
+        assert_eq!(next.desktop_widgets[0].widget_type, "clock");
+        assert_eq!(next.desktop_widgets[0].size, WidgetSize::Large);
+        assert_eq!(next.desktop_widgets[0].config, json!({"timezone": "UTC"}));
+        assert!(settings
+            .apply_patch(json!({"desktop_widgets": [{"id": "clock-1", "type": "unknown"}]}))
+            .is_err());
+        assert!(settings
+            .apply_patch(json!({"desktop_widgets": [
+                {"id": "clock-1", "type": "clock"},
+                {"id": "clock-1", "type": "clock"}
+            ]}))
+            .is_err());
+        assert!(settings
+            .apply_patch(json!({"desktop_widgets": [{"id": "", "type": "clock"}]}))
+            .is_err());
+    }
+
+    #[test]
+    fn future_schema_is_rejected_before_overwriting_settings() {
+        let mut settings = Settings::default();
+        assert_eq!(
+            settings
+                .apply_patch(json!({"schema_version": 999}))
+                .unwrap_err()
+                .code,
+            "settings_schema_too_new"
+        );
+        assert_eq!(
+            Settings::migrate(Settings {
+                schema_version: 999,
+                ..Settings::default()
+            })
+            .unwrap_err()
+            .code,
+            "settings_schema_too_new"
+        );
     }
 }
