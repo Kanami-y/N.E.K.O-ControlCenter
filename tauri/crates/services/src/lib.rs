@@ -196,6 +196,11 @@ pub(crate) fn atomic_write_bytes(
     temporary
         .persist(path)
         .map_err(|e| neko_control_center_core::AppError::io(format!("原子写入失败：{e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(unix_mode))?;
+    }
     Ok(())
 }
 

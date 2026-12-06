@@ -546,7 +546,7 @@ fn backup_current_target(target: &Path, backup: &Path, maximum: u64) -> AppResul
             if !metadata.file_type().is_file() || metadata.file_type().is_symlink() {
                 return Err(AppError::invalid("回滚目标必须是普通文件"));
             }
-            atomic_copy_file(target, backup, maximum, unix_mode(target)?)?;
+            atomic_copy_file(target, backup, maximum, Some(0o600))?;
             Ok(true)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
