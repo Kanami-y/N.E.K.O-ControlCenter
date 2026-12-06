@@ -182,13 +182,13 @@ func TestDefaultDataDirNeverAdoptsLegacyProfile(t *testing.T) {
 	root := t.TempDir()
 	oldPath := root + `\DotIsle\V3`
 	newPath := root + `\NekoControlCenter\V3`
-	if got := defaultDataDir(root); got != oldPath {
+	if got := defaultDataDir(root); got != newPath {
 		t.Fatalf("missing profiles must use the isolated new path: %q", got)
 	}
 	if err := os.MkdirAll(oldPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := defaultDataDir(root); got != oldPath {
+	if got := defaultDataDir(root); got != newPath {
 		t.Fatalf("legacy profile must not be reused: %q", got)
 	}
 	if got := defaultDataDir(root); got != newPath {
