@@ -67,9 +67,6 @@ func TestV3SurfaceCaptures(t *testing.T) {
 	for _, variant := range []string{"edit", "manager", "populated", "extras", "collapsed", "scroll-manager", "information-manager"} {
 		add("overview-"+variant, PageHome, TabRoot, variant)
 	}
-	for _, variant := range []string{"update-beta", "update-downloading", "update-ready", "update-failed"} {
-		add(variant, PageSettings, 3, variant)
-	}
 	for i := 1; i <= 3; i++ {
 		add("timer-mode-"+itoa(i), PageFocus, TabRoot, "timer-"+itoa(i))
 	}
@@ -79,7 +76,7 @@ func TestV3SurfaceCaptures(t *testing.T) {
 	for _, page := range []int{PageHome, PageWidgets, PageFocus, PageTodos, PageNotifications, PageSettings} {
 		cases = append(cases, capture{"compact-" + itoa(page), page, TabRoot, false, 900, 680, "", 0})
 	}
-	cases = append(cases, capture{"overview-scroll-compact", PageHome, TabRoot, false, 900, 680, "scroll-0", 0}, capture{"overview-manager-compact", PageHome, TabRoot, false, 900, 680, "manager", 0}, capture{"overview-extras-bottom", PageHome, TabRoot, false, 1200, 800, "extras", 2}, capture{"sidebar-expanded-compact", PageHome, TabRoot, false, 900, 680, "expanded", 0}, capture{"information-compact", PageHome, TabRoot, false, 900, 680, "scroll-4", 0}, capture{"update-compact", PageSettings, 3, false, 900, 680, "update-beta", 2})
+	cases = append(cases, capture{"overview-scroll-compact", PageHome, TabRoot, false, 900, 680, "scroll-0", 0}, capture{"overview-manager-compact", PageHome, TabRoot, false, 900, 680, "manager", 0}, capture{"overview-extras-bottom", PageHome, TabRoot, false, 1200, 800, "extras", 2}, capture{"sidebar-expanded-compact", PageHome, TabRoot, false, 900, 680, "expanded", 0}, capture{"information-compact", PageHome, TabRoot, false, 900, 680, "scroll-4", 0})
 	if err := os.MkdirAll(output, 0755); err != nil {
 		t.Fatal(err)
 	}

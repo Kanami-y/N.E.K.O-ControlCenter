@@ -7341,7 +7341,6 @@ unsafe fn icon_preview(
     }
     Ok(())
 }
-mod consent;
 fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     unsafe {
         let args = std::env::args().collect::<Vec<_>>();
@@ -7538,7 +7537,6 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         } else {
             base.join("Data")
         };
-        if !demo && !consent::ensure(&data)? {return Ok(())}
         if !demo
             && std::env::var_os("LYRICISLAND_TEST_PIPE").is_none()
             && !base.join("Portable.json").is_file()
