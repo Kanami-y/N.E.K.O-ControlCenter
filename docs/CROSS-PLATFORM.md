@@ -10,6 +10,7 @@
 - Linux/macOS 只构建 `tauri/` workspace；任何 Cargo 命令都在该目录或显式指向 `tauri/Cargo.toml` 执行。
 - 目标是把控制中心的完整产品功能带到 Linux/macOS，包括灵动岛与独立桌面组件。只有依赖 Windows API、其他应用私有数据库或专有硬件的部分按平台能力降级或隐藏，并在运行时明确标注。
 - 所有平台能力必须可由运行时查询；界面不得把“未实现”显示成真实数据，也不得在缺少平台适配时伪造电量、媒体状态或通知。
+- Windows 安装版继续使用 Go/Win32 首次使用声明；Linux/macOS Tauri 版在同意前不启动覆盖层、托盘、通知、提醒、插件或 IPC 服务。
 - CI 只生成预览 artifacts，不读取签名 secrets，不创建 GitHub Release，也不修改 Windows 发布产物。
 
 ## 2. 仓库与运行时架构

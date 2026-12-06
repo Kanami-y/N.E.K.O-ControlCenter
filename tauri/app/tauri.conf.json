@@ -20,6 +20,7 @@
         "center": true,
         "resizable": true,
         "fullscreen": false,
+        "visible": false,
         "url": "index.html"
       },
       {

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod consent;
 mod desktop;
 mod media_commands;
 mod overlays;
@@ -9,6 +10,7 @@ mod service;
 mod system;
 
 use neko_control_center_core::ipc::{self, IpcListener};
+use neko_control_center_core::storage::DataDirectory;
 use service::Service;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder};
@@ -20,6 +22,16 @@ fn focus_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+fn focus_active_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("consent") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    focus_main_window(app);
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -52,58 +64,78 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+pub(crate) fn initialize_services(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let service = Service::open()?;
+    let overlay_store = overlays::open().map_err(std::io::Error::other)?;
+    service
+        .set_overlay_backend(std::sync::Arc::new(overlays::Backend::new(
+            overlay_store.clone(),
+        )))
+        .map_err(std::io::Error::other)?;
+    app.manage(service.clone());
+    let system = system::SystemService::platform();
+    system.attach_app(app.clone());
+    let desktop =
+        desktop::DesktopService::platform(system.clone()).map_err(std::io::Error::other)?;
+    let media_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match media_commands::MediaService::connect().await {
+            Ok(media) => {
+                media_app.manage(media);
+            }
+            Err(error) => eprintln!("media service unavailable: {error}"),
+        }
+    });
+    app.manage(system);
+    app.manage(desktop.clone());
+    app.manage(desktop.spawn_scheduler(service.clone()));
+    let notification_system = app.state::<system::SystemService>().inner().clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let poll_system = notification_system.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || poll_system.poll_notifications())
+                .await;
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+    });
+    let ipc_service = service.clone();
+    let listener = IpcListener::bind()?;
+    std::thread::spawn(move || {
+        ipc::serve(listener, move |request| {
+            ipc_service.dispatch(&request.command, request.value.clone())
+        });
+    });
+    build_tray(app)?;
+    app.manage(overlay_store);
+    overlays::start(app);
+    Ok(())
+}
+
 fn main() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            focus_main_window(app);
+            focus_active_window(app);
         }))
         .setup(|app| {
-            let service = Service::open()?;
-            let overlay_store = overlays::open()?;
-            service.set_overlay_backend(std::sync::Arc::new(overlays::Backend::new(
-                overlay_store.clone(),
-            )))?;
-            app.manage(service.clone());
-            let system = system::SystemService::platform();
-            system.attach_app(app.handle().clone());
-            let desktop = desktop::DesktopService::platform(system.clone())?;
-            let media_app = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                match media_commands::MediaService::connect().await {
-                    Ok(media) => {
-                        media_app.manage(media);
-                    }
-                    Err(error) => eprintln!("media service unavailable: {error}"),
-                }
-            });
-            app.manage(system);
-            app.manage(desktop.clone());
-            app.manage(desktop.spawn_scheduler(service.clone()));
-            let notification_system = app.state::<system::SystemService>().inner().clone();
-            tauri::async_runtime::spawn(async move {
-                loop {
-                    let poll_system = notification_system.clone();
-                    let _ = tauri::async_runtime::spawn_blocking(move || {
-                        poll_system.poll_notifications()
-                    })
-                    .await;
-                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                }
-            });
-            let ipc_service = service.clone();
-            let listener = IpcListener::bind()?;
-            std::thread::spawn(move || {
-                ipc::serve(listener, move |request| {
-                    ipc_service.dispatch(&request.command, request.value.clone())
-                });
-            });
-            build_tray(app.handle())?;
-            app.manage(overlay_store);
-            overlays::start(app.handle());
+            let data = DataDirectory {
+                root: DataDirectory::default_path(),
+            };
+            data.ensure_private_directory()?;
+            if consent::accepted(&data)? {
+                initialize_services(app.handle())?;
+                focus_main_window(app.handle());
+            } else {
+                consent::show(app.handle())?;
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "consent" {
+                    api.prevent_close();
+                    window.app_handle().exit(0);
+                    return;
+                }
                 if window.label() != "main" {
                     api.prevent_close();
                     if window.label() == overlays::windows::WIDGET_INPUT {
@@ -123,6 +155,9 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            consent::get_consent_text,
+            consent::accept_consent,
+            consent::decline_consent,
             commands::get_state,
             commands::get_settings,
             commands::update_settings,

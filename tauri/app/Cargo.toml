@@ -15,6 +15,7 @@ chrono = { workspace = true }
 open = "5"
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = "0.10"
 tauri = { workspace = true, features = ["macos-private-api"] }
 tauri-runtime = { workspace = true }
 tauri-runtime-wry = { workspace = true }
