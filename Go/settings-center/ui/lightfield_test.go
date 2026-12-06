@@ -186,8 +186,19 @@ func TestMaterialSegmentedControlsAreIndependent(t *testing.T) {
 	tt := ui.NewTester(a.View, WindowW, WindowH)
 	tt.Frame()
 	tt.Frame()
-	// 滚动设置面板正文至「卡片与弹窗材质」区可见（设置页正文高度存储在 settingsPanel.bodyHeight）
-	tt.Scroll(float32(WindowW)/2, 420, 0, float32(a.settingsPanel.bodyHeight))
+	// 滚动设置面板正文至「卡片与弹窗材质」页内锚点，避免页面布局变化影响测试。
+	_, section := settingLocation(settingLeaf(a.SettingsTab))
+	var materialOffset float32
+	for _, anchor := range a.settingsPanel.anchors[section.tab] {
+		if anchor.title == "卡片与弹窗材质" {
+			materialOffset = anchor.offset
+			break
+		}
+	}
+	if materialOffset == 0 {
+		t.Fatal("material section anchor not found")
+	}
+	a.settingsPanel.scroll.ScrollTo(0, materialOffset, ui.Smooth)
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
