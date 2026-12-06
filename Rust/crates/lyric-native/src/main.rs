@@ -427,6 +427,7 @@ impl App {
         } else {
             config::load(&data.join("settings.json"))
         };
+        let greeting_pending = !demo && settings["StartupGreetingEnabled"].as_bool().unwrap_or(true);
         let options =
             serde_json::from_value::<Options>(settings["Motion"].clone()).unwrap_or_default();
         let backend = if demo {
@@ -665,7 +666,7 @@ impl App {
             widget_metrics: Default::default(),
             resident: Default::default(),
             last_widget_host: now - Duration::from_secs(6),
-            greeting_pending: !demo && settings["StartupGreetingEnabled"].as_bool().unwrap_or(true),
+            greeting_pending,
             alerts: Default::default(),
             device_watch: Default::default(),
             weather_watch: Default::default(),
