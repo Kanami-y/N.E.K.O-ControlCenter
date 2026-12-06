@@ -94,6 +94,7 @@
 | DLL 模块替换与模块热更新 | 支持 | 不可用：Unix 不加载 Windows DLL | 不可用：Unix 不加载 Windows DLL |
 | 自动安装更新与失败回滚 | Windows 更新器支持 | 支持受控暂存、恢复点与回滚；deb/只读/沙箱安装需用户手动确认 | 支持受控暂存、恢复点与回滚；签名公证后的安装由用户确认 |
 
+Windows 音乐控制在 SMTC 不可用时会尝试网易云原生 UIA 传输控制（播放/暂停、上一首、下一首），最后回退到系统媒体键。只有播放器状态或歌曲确实变化才报告确认；`SelectedSources` 会按当前模式过滤驱动灵动岛的播放器。UIA 控件树因网易云版本而异，无法唯一定位时会明确失败，不猜按钮、不抢焦点、不恢复旧 `webcmd` 通道。
 Unix 使用自己的 API v1 数据插件协议（manifest + 实时 JSON state），不会加载 Windows `dotisle_*.dll`，也不会执行插件目录中的代码。Windows 的 `moduleReady`、`moduleErrors` 仍保持 Windows 语义；Unix 通过 `dataPlugins`、`desktopServices`、`overlay` capability 报告真实能力。`software_update` 表示官方发布查询、受控暂存与恢复点回滚，不代表 Windows DLL 更新器。所有系统能力均以运行时探测结果为准。
 
 ## 4. 数据目录与文件边界

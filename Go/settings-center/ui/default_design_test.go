@@ -207,3 +207,19 @@ func TestModuleManagementIsNotInSettingsSidebar(t *testing.T) {
 		}
 	}
 }
+
+func TestAboutAndUpdateIsNotInSettingsSidebar(t *testing.T) {
+	for _, category := range settingsCategories {
+		if category.name == "关于与更新" {
+			t.Fatal("about and update category must stay hidden")
+		}
+		for _, section := range category.sections {
+			if section.tab == 3 {
+				t.Fatal("about and update section must stay hidden")
+			}
+		}
+	}
+	if got := settingLeaf(245); got != 4 {
+		t.Fatalf("legacy about route = %d, want startup/window tab 4", got)
+	}
+}

@@ -53,7 +53,9 @@ func TestTogglePlayerPreservesNativeArraySelections(t *testing.T) {
 		if last["key"] != "SelectedSources" || !reflect.DeepEqual(last["value"], want) {
 			t.Fatalf("togglePlayer(%q) wrote %#v, want %#v", id, last, want)
 		}
-		a.State["settings"].(map[string]any)["SelectedSources"] = last["value"]
+		if got := a.islandStringSlice("SelectedSources"); !reflect.DeepEqual(got, want) {
+			t.Fatalf("togglePlayer(%q) optimistic state = %#v, want %#v", id, got, want)
+		}
 	}
 	toggle("Kugou", []string{"Netease", "QQMusic", "Kugou"})
 	toggle("qqmusic", []string{"Netease", "Kugou"})

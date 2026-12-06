@@ -34,21 +34,44 @@ fn semantic_transport_name(name:&str,action:TransportAction)->bool{
  match action{
   TransportAction::Previous=>name.contains("上一首")||name.contains("上一曲")||name.contains("previoustrack")||name.contains("previoussong")||["previous","prev","prevtrack","prevsong","playprevious","skiptoprevious"].contains(&name.as_str()),
   TransportAction::Next=>name.contains("下一首")||name.contains("下一曲")||name.contains("nexttrack")||name.contains("nextsong")||["next","playnext","skiptonext"].contains(&name.as_str()),
-  TransportAction::Toggle=>false,
- }
+   TransportAction::Toggle=>semantic_toggle_name(&name),
+  }
+}
+fn semantic_toggle_name(name:&str)->bool{
+ let name=name.trim().to_lowercase().replace(|c:char|c.is_whitespace()||c=='_'||c=='-',"");
+ ["播放/暂停","播放","暂停","play/pause","playorpause","play","pause"].contains(&name.as_str())
 }
 unsafe fn invoke(element:&IUIAutomationElement,label:&str)->Result<(),String>{
- let pattern:IUIAutomationInvokePattern=element.GetCurrentPatternAs(UIA_InvokePatternId).map_err(|_|format!("网易云底部{label}按钮不支持后台调用"))?;
- pattern.Invoke().map_err(|_|format!("网易云底部{label}按钮后台调用失败"))
+  if let Ok(pattern)=element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId){return pattern.Invoke().map_err(|_|format!("网易云底部{label}按钮后台调用失败"))}
+  let pattern:IUIAutomationLegacyIAccessiblePattern=element.GetCurrentPatternAs(UIA_LegacyIAccessiblePatternId).map_err(|_|format!("网易云底部{label}按钮不支持后台调用"))?;
+  pattern.DoDefaultAction().map_err(|_|format!("网易云底部{label}按钮后台调用失败"))
 }
 // Invoke the real CEF button through UIA. No synthetic mouse input, activation,
 // webcmd, or guessed automation id is used for previous/next.
 pub(super)fn transport(window:HWND,renderer:HWND,dpi:u32,action:TransportAction)->Result<(),String>{
  CONTEXT.with(|slot|{let mut slot=slot.borrow_mut();if slot.is_none(){*slot=unsafe{Context::new()}}
   let c=slot.as_ref().ok_or_else(||"网易云无障碍控制初始化失败".to_string())?;
-  if unsafe{resolve_transport(c,renderer,dpi,action)}?{return Ok(())}
-  if unsafe{resolve_transport(c,window,dpi,action)}?{Ok(())}else{Err("网易云底部播放按钮未就绪，已取消后台播放操作".into())}
+  let mut last_error=None;
+  for root in [renderer,window]{
+   match unsafe{resolve_transport(c,root,dpi,action)}{Ok(true)=>return Ok(()),Ok(false)=>{},Err(error)=>last_error=Some(error)}
+   match unsafe{resolve_semantic_transport(c,root,dpi,action)}{Ok(true)=>return Ok(()),Ok(false)=>{},Err(error)=>last_error=Some(error)}
+  }
+  Err(last_error.unwrap_or_else(||"网易云底部播放按钮未就绪，已取消后台播放操作".into()))
   })
+}
+unsafe fn resolve_semantic_transport(c:&Context,window:HWND,dpi:u32,action:TransportAction)->Result<bool,String>{
+ let root=c.automation.ElementFromHandle(window).ok().ok_or_else(||"网易云无障碍控制未就绪".to_string())?;
+ let condition=c.automation.CreateTrueCondition().map_err(|_|"网易云底部控件查询失败".to_string())?;
+ let found=root.FindAll(TreeScope_Descendants,&condition).map_err(|_|"网易云底部控件查询失败".to_string())?;
+ let count=found.Length().map_err(|_|"网易云底部控件查询失败".to_string())?;let client=root.CurrentBoundingRectangle().map_err(|_|"网易云窗口位置未就绪".to_string())?;
+ let scale=dpi as f64/96.;let mut candidates=Vec::new();
+ for index in 0..count{let element=found.GetElement(index).map_err(|_|"网易云底部控件未就绪".to_string())?;
+  if element.CurrentControlType().ok()!=Some(UIA_ButtonControlTypeId){continue}
+  let name=element.CurrentName().map(|name|name.to_string()).unwrap_or_default();if !semantic_transport_name(&name,action){continue}
+  let rect=element.CurrentBoundingRectangle().unwrap_or(RECT{left:0,top:0,right:0,bottom:0});let height=rect.bottom-rect.top;let width=rect.right-rect.left;
+  if width>0&&height>0&&height as f64<=80.*scale&&rect.bottom>=client.bottom-(180.*scale)as i32&&rect.bottom<=client.bottom+2{candidates.push(element)}
+ }
+ match candidates.len(){0=>Ok(false),1=>invoke(&candidates[0],action.label()).map(|()|true),_=>Err(format!("网易云底部{}按钮匹配不唯一，已取消后台播放操作",action.label()))}
 }
 unsafe fn resolve_transport(c:&Context,window:HWND,dpi:u32,action:TransportAction)->Result<bool,String>{
  let root=c.automation.ElementFromHandle(window).ok().ok_or_else(||"网易云无障碍控制未就绪".to_string())?;
@@ -137,4 +160,5 @@ unsafe fn resolve(c:&Context,window:HWND,renderer:HWND,dpi:u32)->Option<Slider>{
   assert!(!transport_row(RECT{left:500,top:700,right:540,bottom:740},play,1.));
   assert!(!transport_row(RECT{left:0,top:790,right:40,bottom:830},play,1.));
  }
+ #[test]fn toggle_semantic_names_accept_common_player_labels(){for name in ["播放/暂停","播放","暂停","Play/Pause","Play","Pause"]{assert!(semantic_toggle_name(name),"{name}");}for name in ["下一首","播放列表","歌词"]{assert!(!semantic_toggle_name(name),"{name}");}}
 }
