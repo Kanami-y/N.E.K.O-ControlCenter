@@ -422,7 +422,21 @@ impl Storage {
             "设置已导入",
             source.to_string_lossy(),
         );
-        self.save_history()?;
+        if let Err(error) = self.save_history() {
+            self.report
+                .diagnostics
+                .push(format!("设置已导入并保存，但历史记录保存失败：{error}"));
+        }
+        Ok(self.settings.clone())
+    }
+
+    /// Reload the active settings after an external recovery rollback. The
+    /// in-memory value changes only after the on-disk file validates.
+    pub fn reload_settings(&mut self) -> AppResult<Settings> {
+        let mut report = OpenReport::default();
+        let loaded = load_settings(&self.data, &mut report)?;
+        self.settings = loaded;
+        self.report.diagnostics.extend(report.diagnostics);
         Ok(self.settings.clone())
     }
 
@@ -534,6 +548,15 @@ where
             write_json_atomic(path, &value)?;
             return Ok(value);
         }
+        Err(error) if error.code == "invalid_input" => {
+            quarantine_file(path, label, report)?;
+            report
+                .diagnostics
+                .push(format!("{label} 路径不是普通文件，已隔离并使用空状态"));
+            let value = T::default();
+            write_json_atomic(path, &value)?;
+            return Ok(value);
+        }
         Err(error) => return Err(error),
     };
     match serde_json::from_slice::<T>(&bytes) {
@@ -588,7 +611,9 @@ fn quarantine_file(path: &Path, label: &str, report: &mut OpenReport) -> AppResu
     let stamp = Utc::now().format("%Y%m%dT%H%M%S%.3fZ");
     let destination = backup_dir.join(format!("{label}-{stamp}.json"));
     fs::rename(path, &destination)?;
-    restrict_permissions(&destination)?;
+    if fs::symlink_metadata(&destination)?.is_file() {
+        restrict_permissions(&destination)?;
+    }
     report
         .diagnostics
         .push("已隔离损坏文件到 backups 目录".into());
@@ -918,6 +943,56 @@ mod tests {
             .import_settings(exported.to_string_lossy().into())
             .is_err());
         assert_eq!(storage.settings.appearance.accent_color, "#445566");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn import_settings_succeeds_when_only_history_persistence_fails() {
+        let root = temp_dir("import-partial-history");
+        let data = DataDirectory { root: root.clone() };
+        let mut storage = Storage::open(data.clone()).unwrap();
+        storage.settings.appearance.accent_color = "#112233".into();
+        let exported = storage.export_settings(None).unwrap();
+        storage.settings.appearance.accent_color = "#445566".into();
+        fs::remove_file(data.history_path()).unwrap();
+        fs::create_dir(data.history_path()).unwrap();
+
+        let imported = storage
+            .import_settings(exported.to_string_lossy().into())
+            .unwrap();
+        assert_eq!(imported.appearance.accent_color, "#112233");
+        assert_eq!(storage.settings.appearance.accent_color, "#112233");
+        assert!(storage
+            .report
+            .diagnostics
+            .iter()
+            .any(|entry| entry.contains("历史记录保存失败")));
+        let reopened = Storage::open(data.clone()).unwrap();
+        assert_eq!(reopened.settings.appearance.accent_color, "#112233");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn settings_reload_after_recovery_replaces_only_valid_disk_state() {
+        let root = temp_dir("settings-reload");
+        let data = DataDirectory { root: root.clone() };
+        let mut storage = Storage::open(data.clone()).unwrap();
+        storage.settings.appearance.accent_color = "#112233".into();
+        let snapshot = serde_json::to_vec(&storage.settings).unwrap();
+        storage.settings.appearance.accent_color = "#445566".into();
+
+        fs::write(
+            data.settings_path(),
+            br#"{"schema_version":999,"theme":"future"}"#,
+        )
+        .unwrap();
+        assert!(storage.reload_settings().is_err());
+        assert_eq!(storage.settings.appearance.accent_color, "#445566");
+
+        fs::write(data.settings_path(), snapshot).unwrap();
+        let reloaded = storage.reload_settings().unwrap();
+        assert_eq!(reloaded.appearance.accent_color, "#112233");
+        assert_eq!(storage.settings.appearance.accent_color, "#112233");
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -1,6 +1,6 @@
 # 灵犀计划•部分•灵动岛N.E.K.O 控制中心跨平台架构与发行说明
 
-> 适用分支：`feat/cross-platform-tauri`。本文描述 Tauri 2 跨平台第一版的架构、能力边界和发行方案。Windows 现有发行体系继续以 [Windows Release 工作流](../.github/workflows/windows-release.yml) 与 [CORE 模块文档](CORE-MODULES.md) 为准。
+> 适用分支：`feat/lingxi-ui-renovation`。本文描述 Tauri 2 跨平台版的架构、能力边界和发行方案。Windows 现有发行体系继续以 [Windows Release 工作流](../.github/workflows/windows-release.yml) 与 [CORE 模块文档](CORE-MODULES.md) 为准。
 
 ## 1. 范围与原则
 
@@ -52,7 +52,7 @@
 
 ### 2.2 灵动岛与桌面组件层
 
-跨平台覆盖层由单个 Tauri 进程内的多个透明 WebView 组成：`island-visual` 负责纯视觉，`island-input` 在用户显式交互时接收输入，`desktop-canvas` 负责 26 类桌面组件目录（25 类真实渲染，用机时长为配置预览），`widget-input` 是布局/配置窗口。普通桌面组件默认点击穿透；编辑模式才启用拖拽和配置。灵动岛状态机统一媒体、歌词、待办、专注、通知、提醒与数据插件活动，并保留 Normal/Strip/Mini/Card 四种形态。
+跨平台覆盖层由单个 Tauri 进程内的多个透明 WebView 组成：`island-visual` 负责纯视觉，`island-input` 在用户显式交互时接收输入，`desktop-canvas` 负责 27 类桌面组件目录（26 类真实渲染，用机时长为配置预览），`widget-input` 是布局/配置窗口。普通桌面组件默认点击穿透；编辑模式才启用拖拽和配置。灵动岛状态机统一媒体、歌词、待办、专注、通知、提醒与数据插件活动，并保留 Normal/Strip/Mini/Card 四种形态。
 
 覆盖层位置、布局、可见性和组件目录持久化在应用数据目录；平台层只报告真实能力。Wayland 的定位、全屏、前台应用与锁定键识别，macOS 的其他应用通知读取，以及 Unix 的 Windows DLL 热更新均不会被伪造为可用。
 
@@ -84,7 +84,7 @@
 | 托盘与单实例 | 支持 | 支持 Tauri 托盘、单实例与本地 IPC | 支持 Tauri 托盘、单实例与本地 IPC |
 | 开机自启 | 支持 | 支持常规桌面注册；Flatpak/只读安装需宿主入口 | 支持 LaunchAgent；沙箱安装需宿主入口 |
 | 灵动岛 | 支持 | 支持多透明窗口、Normal/Strip/Mini/Card、媒体/歌词/待办/专注/通知/插件组件；Wayland 全屏与置顶受限 | 支持多透明窗口、Normal/Strip/Mini/Card；不读取其他应用通知 |
-| 独立桌面组件 | 支持 | 支持 26 类组件目录（25 类真实渲染，用机时长为配置预览）、布局编辑、拖拽/点击穿透、多显示器；Wayland 定位受限 | 支持 26 类组件目录（25 类真实渲染，用机时长为配置预览）、布局编辑、拖拽/点击穿透、多显示器 |
+| 独立桌面组件 | 支持 | 支持 27 类组件目录（26 类真实渲染，用机时长为配置预览）、布局编辑、拖拽/点击穿透、多显示器；Wayland 定位受限 | 支持 27 类组件目录（26 类真实渲染，用机时长为配置预览）、布局编辑、拖拽/点击穿透、多显示器 |
 | 微信/飞书/钉钉/企业微信通知监听 | 支持，依赖客户端与系统 | 不可用：不读取 Linux 客户端数据库或通知内容 | 不可用：不读取 macOS 客户端数据库或通知内容 |
 | 应用内待办/专注提醒 | 支持 | 支持定时/待办/专注/快捷/久坐提醒、贪睡、重启补发；通知 daemon 不可用时显式失败 | 支持同等调度；系统通知权限不足时显式失败 |
 | 锁定键、静音、触控板 OSD | 支持 | 降级：支持 X11 可读键与常用 OSD 事件；Wayland 前台键/锁定键/置顶受限 | 降级：支持媒体/音量等主要事件，不读取其他应用通知 |
@@ -392,7 +392,7 @@ sha256sum -c SHA256SUMS
 ## 10. 已知限制
 
 - 本地验证命令为 `cargo test --workspace`、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、六个覆盖层脚本的 `node --check` 与两个 Node 测试文件的 `node --test`。当前单元测试共 184 项（app 44、core 53、media 30、services 57）；Linux arm64 `.deb` 已在 Tauri 2.8.5 依赖下完成 release 构建。
-- 跨平台版已提供灵动岛、26 类桌面组件目录（25 类真实渲染，用机时长为配置预览）、提醒、系统通知投递、X11/macOS OSD、蓝牙、电池、自启、数据插件与恢复点。Wayland 前台/锁定键、Flatpak 宿主自启、macOS 读取其他应用通知、Unix 加载 Windows DLL 等仍按平台限制降级或不可用。
+- 跨平台版已提供灵动岛、27 类桌面组件目录（26 类真实渲染，用机时长为配置预览）、提醒、系统通知投递、X11/macOS OSD、蓝牙、电池、自启、数据插件与恢复点。Wayland 前台/锁定键、Flatpak 宿主自启、macOS 读取其他应用通知、Unix 加载 Windows DLL 等仍按平台限制降级或不可用。
 - 本地歌词可读取，但在线补全、播放器同步、媒体控制、设备电量和系统通知没有 Unix 适配时必须保持不可用，不能以占位数据伪装为支持。
 - Linux 依赖 WebKitGTK 4.1；过旧或非标准发行版可能缺少运行库。`.AppImage` 也不能免除所有系统库要求。
 - macOS CI 产物是 ad-hoc 签名，未经 Developer ID 公证；正式分发前必须完成签名、公证和 stapler。

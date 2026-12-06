@@ -59,7 +59,7 @@ Windows 10 / 11 · x64 · 原生桌面应用
 
 ## Linux / macOS（跨平台预览）
 
-跨平台版本在 `feat/cross-platform-tauri` 分支开发，使用 Tauri 2 与静态前端，并放在独立的 `tauri/` Cargo workspace 中。现有 Windows 程序、`windows-release.yml`、Rust workspace、DLL 模块和 Windows 更新流程保持不变。
+跨平台版本在 `feat/lingxi-ui-renovation` 分支开发，使用 Tauri 2 与静态前端，并放在独立的 `tauri/` Cargo workspace 中。现有 Windows 程序、`windows-release.yml`、Rust workspace、DLL 模块和 Windows 更新流程保持不变。
 
 | 平台 | 原生 CI 环境 | 预览包 |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Windows 10 / 11 · x64 · 原生桌面应用
 | Linux arm64 | `ubuntu-24.04-arm` | `.deb`、`.AppImage` |
 | macOS arm64 | `macos-15` | `.app`、`.dmg`（ad-hoc 签名） |
 
-跨平台版提供控制中心、灵动岛、26 类桌面组件目录（25 类真实渲染，用机时长为配置预览）、待办/专注/提醒、系统通知投递、OSD、蓝牙、电池、开机自启、本地数据插件、更新暂存与恢复点回滚。Wayland 前台/锁定键、Flatpak 宿主自启、macOS 读取其他应用通知和 Unix 加载 Windows DLL 等仍按平台限制降级或不可用。Linux/macOS 预览产物由 [跨平台构建工作流](.github/workflows/cross-platform.yml) 上传为 Actions artifacts，不代表已经正式发布。
+跨平台版提供控制中心、灵动岛、27 类桌面组件目录（26 类真实渲染，用机时长为配置预览）、待办/专注/提醒、系统通知投递、OSD、蓝牙、电池、开机自启、本地数据插件、更新暂存与恢复点回滚。Wayland 前台/锁定键、Flatpak 宿主自启、macOS 读取其他应用通知和 Unix 加载 Windows DLL 等仍按平台限制降级或不可用。Linux/macOS 预览产物由 [跨平台构建工作流](.github/workflows/cross-platform.yml) 上传为 Actions artifacts，不代表已经正式发布。
 
 架构、能力矩阵、数据目录、IPC、构建打包、签名校验与回滚说明见 [跨平台文档](docs/CROSS-PLATFORM.md)。
 
@@ -115,7 +115,7 @@ API v1 提供四种基本积木：`text`、`metric`、`progress`、`divider`，�
 
 ## 使用免责声明
 
-正常启动前须阅读[免责声明与数据说明](docs/DISCLAIMER.md)，滚动至文末后才能同意；不同意则退出。同意记录仅保存在本机，同意一次后软件升级及文案变更不重复弹出。
+启动时不再弹出使用说明或条款页面；[免责声明与数据说明](docs/DISCLAIMER.md) 仅作为随包文档保留。
 
 ## 许可与反馈
 

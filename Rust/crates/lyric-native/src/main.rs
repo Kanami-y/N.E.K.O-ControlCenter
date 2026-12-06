@@ -665,7 +665,7 @@ impl App {
             widget_metrics: Default::default(),
             resident: Default::default(),
             last_widget_host: now - Duration::from_secs(6),
-            greeting_pending: false,
+            greeting_pending: !demo && settings["StartupGreetingEnabled"].as_bool().unwrap_or(true),
             alerts: Default::default(),
             device_watch: Default::default(),
             weather_watch: Default::default(),
@@ -5876,6 +5876,11 @@ impl App {
                 if !action.is_empty(){self.pending_center_action=json!({"action":action,"id":id});}
                 json!({"success":true})
             }
+            "refreshFont" => {
+                config::resolve_render_font(&mut self.settings, &self.data.join("settings.json"));
+                self.dirty = true;
+                json!({"success":true})
+            }
             "exit" => {
                 let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
                 json!({"success":true})
@@ -7341,7 +7346,6 @@ unsafe fn icon_preview(
     }
     Ok(())
 }
-mod consent;
 fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     unsafe {
         let args = std::env::args().collect::<Vec<_>>();
@@ -7538,7 +7542,6 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         } else {
             base.join("Data")
         };
-        if !demo && !consent::ensure(&data)? {return Ok(())}
         if !demo
             && std::env::var_os("LYRICISLAND_TEST_PIPE").is_none()
             && !base.join("Portable.json").is_file()

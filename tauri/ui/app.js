@@ -581,23 +581,25 @@
     if (!list) return;
     const devices = state.runtime.bluetoothDevices;
     const error = state.errors.bluetoothDevices;
-    $("#bluetooth-status").textContent = error || (devices ? `枚举到 ${devices.length} 个已配对或已知设备；连接结果由系统适配器返回。` : state.loading.bluetoothDevices ? "正在检测蓝牙适配器…" : "尚未读取蓝牙设备。");
+    const connection = state.capabilities?.items?.find((item) => item.id === "bluetooth_control");
+    const canConnect = connection?.status === "supported";
+    $("#bluetooth-status").textContent = error || (!connection ? "正在读取蓝牙连接能力…" : !canConnect ? "当前平台仅支持只读枚举蓝牙设备；请在系统设置中手动连接。" : devices ? `枚举到 ${devices.length} 个已配对或已知设备；连接结果由系统适配器返回。` : state.loading.bluetoothDevices ? "正在检测蓝牙适配器…" : "尚未读取蓝牙设备。");
     $("#bluetooth-status").className = `settings-note${error ? " error-text" : ""}`;
     if (error) list.innerHTML = `<div class="empty-state">${icon("alert")}<p>${escapeHtml(error)}</p></div>`;
     else if (!devices) list.innerHTML = `<div class="empty-state">${state.loading.bluetoothDevices ? "正在读取蓝牙设备…" : "尚未读取蓝牙设备。"}</div>`;
     else if (!devices.length) list.innerHTML = `<div class="empty-state">没有已配对或已知蓝牙设备。</div>`;
-    else list.innerHTML = devices.map((device) => `<article class="runtime-row"><div class="runtime-row-copy"><div class="runtime-row-title"><strong>${escapeHtml(device.name || "未命名设备")}</strong><span class="status-badge ${device.connected ? "supported" : "degraded"}">${device.connected ? "已连接" : "未连接"}</span></div><span>${escapeHtml(device.address)} · ${device.paired === null || device.paired === undefined ? "配对状态未知" : device.paired ? "已配对" : "未配对"} · 电量 ${device.batteryPercent === null || device.batteryPercent === undefined ? "未知" : `${device.batteryPercent}%`}</span></div><div class="runtime-row-actions">${device.connected ? "" : `<button class="button secondary" type="button" data-bluetooth-connect="${escapeHtml(device.address)}" ${state.busy[`bluetooth:${device.address}`] ? "disabled" : ""}>连接</button>`}</div></article>`).join("");
+    else list.innerHTML = devices.map((device) => `<article class="runtime-row"><div class="runtime-row-copy"><div class="runtime-row-title"><strong>${escapeHtml(device.name || "未命名设备")}</strong><span class="status-badge ${device.connected ? "supported" : "degraded"}">${device.connected ? "已连接" : "未连接"}</span></div><span>${escapeHtml(device.address)} · ${device.paired === null || device.paired === undefined ? "配对状态未知" : device.paired ? "已配对" : "未配对"} · 电量 ${device.batteryPercent === null || device.batteryPercent === undefined ? "未知" : `${device.batteryPercent}%`}</span></div><div class="runtime-row-actions">${device.connected || !canConnect ? "" : `<button class="button secondary" type="button" data-bluetooth-connect="${escapeHtml(device.address)}" ${state.busy[`bluetooth:${device.address}`] ? "disabled" : ""}>连接</button>`}</div></article>`).join("");
   }
 
   function renderOsd() {
     const badge = $("#osd-badge");
     if (!badge) return;
     const snapshot = state.overlays;
-    const available = Boolean(snapshot?.platform?.available);
+    const available = Boolean(snapshot?.platform?.available && snapshot?.state?.config?.island?.enabled);
     const capability = state.capabilities?.items?.find((item) => item.id === "osd");
     badge.className = `status-badge ${available ? "supported" : snapshot ? "unavailable" : "degraded"}`;
     badge.textContent = available ? "可用" : snapshot ? "不可用" : "检测中";
-    $("#osd-status").textContent = snapshot ? available ? `浮层后端：${snapshot.platform.backend}。${capability?.detail || "OSD 命令已就绪。"}` : `不可用：${snapshot.platform.notes?.join("；") || "当前会话没有可用的图形浮层。"}${capability?.detail ? ` ${capability.detail}` : ""}` : "正在读取浮层能力…";
+    $("#osd-status").textContent = snapshot ? !snapshot.state?.config?.island?.enabled ? "灵动岛已禁用；请先启用灵动岛后再使用 OSD。" : available ? `浮层后端：${snapshot.platform.backend}。${capability?.detail || "OSD 命令已就绪。"}` : `不可用：${snapshot.platform.notes?.join("；") || "当前会话没有可用的图形浮层。"}${capability?.detail ? ` ${capability.detail}` : ""}` : "正在读取浮层能力…";
     $("#osd-test").disabled = !available || Boolean(state.busy.osd);
   }
 
@@ -841,12 +843,12 @@
 
   function renderPlugins() {
     const capabilities = state.capabilities?.items || [];
-    const unavailable = ["music"];
+    const musicAvailable = Boolean(state.media?.current);
     $("#plugin-grid").innerHTML = Object.entries(MODULES).filter(([id]) => !["core", "appearance", "notifications", "updates", "history"].includes(id)).map(([id, module]) => {
       const enabled = state.settings?.modules?.[id] !== false;
-      const status = id === "automation" ? "degraded" : unavailable.includes(id) ? "unavailable" : enabled ? "supported" : "degraded";
-      const capability = capabilities.find((item) => id === "plugins" ? item.id === "plugins_native" : item.id === id);
-      const description = id === "plugins" ? "本地数据插件可安装、启停与移除；原生 DLL 加载器不可用。" : id === "automation" ? "自启动、提醒、恢复点与数据插件已接入；自动设备事件仍受平台 API 限制。" : module.detail;
+      const status = id === "automation" ? "degraded" : id === "music" ? enabled ? musicAvailable ? "supported" : "unavailable" : "degraded" : enabled ? "supported" : "degraded";
+      const capability = capabilities.find((item) => id === "plugins" ? item.id === "plugins_native" : id === "music" ? item.id === "music_media" : item.id === id);
+      const description = id === "plugins" ? "本地数据插件可安装、启停与移除；原生 DLL 加载器不可用。" : id === "automation" ? "自启动、提醒、恢复点与数据插件已接入；自动设备事件仍受平台 API 限制。" : id === "music" && !musicAvailable ? "当前没有检测到可控制的媒体播放器；媒体适配器会按平台能力探测。" : module.detail;
       return `<article class="plugin-card glass"><div class="plugin-top"><div class="plugin-icon">${icon(module.icon)}</div><span class="status-badge ${status}">${!enabled ? "已停用" : status === "unavailable" ? "平台不可用" : STATUS_LABELS[status]}</span></div><h2>${escapeHtml(module.label)}</h2><p>${escapeHtml(description)}</p><div class="plugin-footer"><span>${escapeHtml(capability?.detail || module.detail)}</span><button class="text-button" data-plugin-go="${id === "plugins" ? "settings" : id === "music" ? "settings" : id}">${id === "music" || id === "plugins" ? "查看说明" : "打开"}</button></div></article>`;
     }).join("");
   }

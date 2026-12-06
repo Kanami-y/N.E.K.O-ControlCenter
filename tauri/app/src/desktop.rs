@@ -1,11 +1,11 @@
 //! Desktop service facades and the durable reminder scheduler.
 //!
 //! Platform integrations live in `platform.rs`; this module composes them
-//! with the existing service crates.  Reminder success is persisted only for a
-//! confirmed delivery; explicit failures persist a bounded retry.  An accepted
-//! but unconfirmed notification is not written as success and may be retried
-//! after restart.  Damaged or newer reminder state is moved to a private backup
-//! before the scheduler continues in a diagnosed degraded mode.
+//! with the existing service crates. Acceptance by the OS notification API is
+//! the durable success boundary because Linux and macOS do not expose safe
+//! visual-delivery confirmation. Explicit failures persist a bounded retry;
+//! accepted submissions are never retried. Damaged or newer reminder state is
+//! moved to a private backup before the scheduler continues degraded.
 
 use crate::platform::clean_display_text;
 use crate::service::Service;
@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tauri::State;
+use tauri::{Emitter, State};
 
 const REMINDER_FILE: &str = "reminders.json";
 const REMINDER_SCHEMA_VERSION: u8 = 1;
@@ -436,7 +436,6 @@ pub struct ReminderScheduler {
     runtime: Arc<Mutex<SchedulerRuntime>>,
     system: SystemService,
     recovery: Option<ReminderRecoveryDiagnostic>,
-    unconfirmed: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl ReminderScheduler {
@@ -449,7 +448,6 @@ impl ReminderScheduler {
             runtime: Arc::new(Mutex::new(SchedulerRuntime::default())),
             system,
             recovery,
-            unconfirmed: Arc::new(Mutex::new(BTreeSet::new())),
         })
     }
 
@@ -562,9 +560,6 @@ impl ReminderScheduler {
         reminder.updated_at = now;
         let result = reminder.clone();
         self.store.save(&state)?;
-        if let Ok(mut unconfirmed) = self.unconfirmed.lock() {
-            unconfirmed.remove(id);
-        }
         Ok(result)
     }
 
@@ -585,31 +580,21 @@ impl ReminderScheduler {
         reminder.updated_at = Utc::now();
         let result = reminder.clone();
         self.store.save(&state)?;
-        if let Ok(mut unconfirmed) = self.unconfirmed.lock() {
-            unconfirmed.remove(id);
-        }
         Ok(result)
     }
 
-    /// Posts due occurrences and persists only explicit outcomes.  An accepted
-    /// but unconfirmed notification is held in memory so it is not retried in a
-    /// tight loop; it is deliberately not written as a successful attempt.
+    /// Posts due occurrences. Acceptance by the OS notification API is the
+    /// durable success boundary: visual confirmation is not available on all
+    /// supported platforms, and retrying accepted submissions could duplicate
+    /// notifications without an idempotency key.
     pub fn tick(&self, now: DateTime<Utc>) -> Result<ReminderTickResult, String> {
         let due = {
             let state = lock_state(&self.state).map_err(|_| "提醒状态锁已中毒")?;
-            let unconfirmed = self
-                .unconfirmed
-                .lock()
-                .map_err(|_| "提醒投递状态锁已中毒")?;
             let mut due: Vec<_> = state
                 .reminders
                 .iter()
                 .enumerate()
-                .filter(|(_, reminder)| {
-                    reminder.is_pending()
-                        && reminder.next_attempt_at() <= now
-                        && !unconfirmed.contains(&reminder.id)
-                })
+                .filter(|(_, reminder)| reminder.is_pending() && reminder.next_attempt_at() <= now)
                 .map(|(index, reminder)| (index, reminder.tick_occurrence(now)))
                 .collect();
             due.sort_by(|left, right| left.1.cmp(&right.1).then_with(|| left.0.cmp(&right.0)));
@@ -647,29 +632,19 @@ impl ReminderScheduler {
                 body,
             };
             match self.system.deliver_notification(&request) {
-                Ok(receipt) if receipt.accepted && receipt.delivery_confirmed => {
+                Ok(receipt) if receipt.accepted => {
                     result.accepted += 1;
-                    result.confirmed += 1;
-                    if let Err(error) = self.record_confirmed(&reminder_id, occurrence_due, now) {
+                    if receipt.delivery_confirmed {
+                        result.confirmed += 1;
+                    }
+                    if let Err(error) = self.record_accepted(&reminder_id, occurrence_due, now) {
                         first_save_error.get_or_insert(error);
                     }
                     result.results.push(ReminderAttempt {
                         reminder_id,
                         notification_id,
                         accepted: true,
-                        delivery_confirmed: true,
-                        error: None,
-                    });
-                }
-                Ok(receipt) if receipt.accepted => {
-                    result.accepted += 1;
-                    result.unconfirmed += 1;
-                    self.record_unconfirmed(&reminder_id);
-                    result.results.push(ReminderAttempt {
-                        reminder_id,
-                        notification_id,
-                        accepted: true,
-                        delivery_confirmed: false,
+                        delivery_confirmed: receipt.delivery_confirmed,
                         error: None,
                     });
                 }
@@ -720,7 +695,7 @@ impl ReminderScheduler {
         Ok(result)
     }
 
-    fn record_confirmed(
+    fn record_accepted(
         &self,
         reminder_id: &str,
         occurrence_due: DateTime<Utc>,
@@ -754,9 +729,6 @@ impl ReminderScheduler {
         }
         reminder.updated_at = now;
         self.store.save(&state)?;
-        if let Ok(mut unconfirmed) = self.unconfirmed.lock() {
-            unconfirmed.remove(reminder_id);
-        }
         Ok(())
     }
 
@@ -781,24 +753,7 @@ impl ReminderScheduler {
         reminder.pending_occurrence_at = Some(occurrence_due);
         reminder.updated_at = now;
         self.store.save(&state)?;
-        if let Ok(mut unconfirmed) = self.unconfirmed.lock() {
-            unconfirmed.remove(reminder_id);
-        }
         Ok(())
-    }
-
-    fn record_unconfirmed(&self, reminder_id: &str) {
-        let pending = self.state.lock().ok().is_some_and(|state| {
-            state
-                .reminders
-                .iter()
-                .any(|reminder| reminder.id == reminder_id && reminder.is_pending())
-        });
-        if pending {
-            if let Ok(mut unconfirmed) = self.unconfirmed.lock() {
-                unconfirmed.insert(reminder_id.to_owned());
-            }
-        }
     }
 
     /// Reconcile persisted todo/focus state without modifying the source
@@ -953,20 +908,15 @@ impl ReminderScheduler {
             .position(|reminder| reminder.kind == ReminderKind::Sedentary && reminder.is_pending());
         if !enabled {
             if let Some(index) = existing {
-                let id = state.reminders[index].id.clone();
                 state.reminders[index].status = ReminderStatus::Cancelled;
                 state.reminders[index].updated_at = now;
                 self.store.save(&state)?;
                 drop(state);
-                if let Ok(mut unconfirmed) = self.unconfirmed.lock() {
-                    unconfirmed.remove(&id);
-                }
             }
             return Ok(None);
         }
         let interval = i64::from(interval_minutes) * 60;
         if let Some(index) = existing {
-            let reminder_id = state.reminders[index].id.clone();
             let reminder = &mut state.reminders[index];
             if reminder.repeat_interval_seconds != Some(interval) {
                 reminder.repeat_interval_seconds = Some(interval);
@@ -977,9 +927,6 @@ impl ReminderScheduler {
                 reminder.pending_occurrence_at = None;
                 reminder.updated_at = now;
                 self.store.save(&state)?;
-                if let Ok(mut unconfirmed) = self.unconfirmed.lock() {
-                    unconfirmed.remove(&reminder_id);
-                }
             }
             return Ok(Some(state.reminders[index].clone()));
         }
@@ -1010,32 +957,18 @@ impl ReminderScheduler {
     }
 
     pub fn status(&self) -> ReminderSchedulerStatus {
-        let (pending, unconfirmed) = self
+        let pending = self
             .state
             .lock()
             .map(|state| {
-                let unconfirmed =
-                    self.unconfirmed
-                        .lock()
-                        .map(|claims| {
-                            claims
-                                .iter()
-                                .filter(|id| {
-                                    state.reminders.iter().any(|reminder| {
-                                        &reminder.id == *id && reminder.is_pending()
-                                    })
-                                })
-                                .count()
-                        })
-                        .unwrap_or(0);
                 let pending = state
                     .reminders
                     .iter()
                     .filter(|reminder| reminder.is_pending())
                     .count();
-                (pending, unconfirmed)
+                pending
             })
-            .unwrap_or((0, 0));
+            .unwrap_or(0);
         let runtime = self.runtime.lock().ok();
         ReminderSchedulerStatus {
             running: runtime.as_ref().is_some_and(|runtime| runtime.running),
@@ -1045,7 +978,7 @@ impl ReminderScheduler {
             last_sync_at: runtime.as_ref().and_then(|runtime| runtime.last_sync_at),
             last_error: runtime.and_then(|runtime| runtime.last_error.clone()),
             pending,
-            unconfirmed,
+            unconfirmed: 0,
         }
     }
 
@@ -1520,6 +1453,8 @@ pub async fn create_recovery_point(
 #[tauri::command]
 pub async fn rollback_recovery_point(
     state: State<'_, DesktopService>,
+    service: State<'_, Service>,
+    app: tauri::AppHandle,
     id: String,
     settings_path: Option<String>,
     executable_path: Option<String>,
@@ -1528,9 +1463,17 @@ pub async fn rollback_recovery_point(
         .map(PathBuf::from)
         .unwrap_or_else(|| state.data_root.join("settings.json"));
     let executable = executable_path.as_deref().map(Path::new);
-    to_json(map_app(
-        state.recovery.rollback(&id, &settings, executable),
-    )?)
+    let result = map_app(state.recovery.rollback(&id, &settings, executable))?;
+    // Recovery writes outside Storage. Refresh before any later settings save
+    // can overwrite the restored file, then notify every open UI surface.
+    service
+        .reload_settings()
+        .map_err(|error| error.to_string())?;
+    app.emit("state-changed", ())
+        .map_err(|error| format!("通知界面刷新失败：{error}"))?;
+    app.emit(crate::overlays::EVENT_NAME, &result)
+        .map_err(|error| format!("通知 overlay 刷新失败：{error}"))?;
+    to_json(result)
 }
 
 #[cfg(test)]
@@ -1681,11 +1624,11 @@ mod tests {
     }
 
     #[test]
-    fn accepted_but_unconfirmed_delivery_does_not_persist_success() {
+    fn accepted_delivery_is_durable_and_never_retried() {
         let root = test_root("accepted-unconfirmed");
         let (first, notifier) = scheduler_with(&root, TestDelivery::Unconfirmed);
         let now = Utc::now();
-        let record = first
+        first
             .schedule(
                 ReminderKind::Timed,
                 "unconfirmed",
@@ -1701,37 +1644,36 @@ mod tests {
         let result = first.tick(now).unwrap();
         assert_eq!(result.attempted, 1);
         assert_eq!(result.accepted, 1);
-        assert_eq!(result.unconfirmed, 1);
+        assert_eq!(result.unconfirmed, 0);
         assert_eq!(result.confirmed, 0);
         assert_eq!(result.failed, 0);
         assert!(!result.results[0].delivery_confirmed);
-        assert_eq!(fs::read(root.join(REMINDER_FILE)).unwrap(), before);
+        assert_ne!(fs::read(root.join(REMINDER_FILE)).unwrap(), before);
         let loaded = first.list().unwrap();
-        assert_eq!(loaded[0].status, ReminderStatus::Scheduled);
-        assert_eq!(loaded[0].attempts, 0);
-        assert!(loaded[0].fired_at.is_none());
+        assert_eq!(loaded[0].status, ReminderStatus::Fired);
+        assert_eq!(loaded[0].attempts, 1);
+        assert!(loaded[0].fired_at.is_some());
         assert!(loaded[0].retry_at.is_none());
-        assert_eq!(first.status().unconfirmed, 1);
+        assert_eq!(first.status().unconfirmed, 0);
 
-        // The in-process claim avoids a tight loop, but restart recovery may
-        // retry because the OS never confirmed that the notification displayed.
+        // Neither a subsequent tick nor a process restart retries an accepted
+        // notification, even when the platform cannot confirm visual display.
         assert_eq!(first.tick(now + Duration::seconds(1)).unwrap().attempted, 0);
         assert_eq!(notifier.calls(), 1);
         drop(first);
 
-        let (second, second_notifier) = scheduler_with(&root, TestDelivery::Confirmed);
+        let (second, second_notifier) = scheduler_with(&root, TestDelivery::Unconfirmed);
         let retried = second.tick(now + Duration::seconds(2)).unwrap();
-        assert_eq!(retried.attempted, 1);
-        assert_eq!(retried.confirmed, 1);
-        assert_eq!(second_notifier.requests()[0].id, record.notification_id);
+        assert_eq!(retried.attempted, 0);
+        assert_eq!(second_notifier.calls(), 0);
         assert_eq!(second.list().unwrap()[0].status, ReminderStatus::Fired);
         assert_eq!(second.status().unconfirmed, 0);
 
         second_notifier.set_delivery(TestDelivery::Unconfirmed);
-        let snoozed = second
+        let second_record = second
             .schedule(
                 ReminderKind::Timed,
-                "snooze unconfirmed",
+                "accepted without snooze",
                 "",
                 now,
                 None,
@@ -1740,11 +1682,12 @@ mod tests {
             )
             .unwrap();
         second.tick(now + Duration::seconds(3)).unwrap();
-        assert_eq!(second.status().unconfirmed, 1);
-        second
-            .snooze(&snoozed.id, now + Duration::seconds(60))
-            .unwrap();
+        assert_eq!(second.list().unwrap()[1].status, ReminderStatus::Fired);
         assert_eq!(second.status().unconfirmed, 0);
+        assert_eq!(
+            second_record.notification_id,
+            second_notifier.requests()[0].id
+        );
         let _ = fs::remove_dir_all(root);
     }
 
@@ -2017,7 +1960,7 @@ mod tests {
         let (due, _) = parse_quick_reminder("2小时后", now).unwrap();
         assert_eq!(due, now + Duration::hours(2));
         let local = now.with_timezone(&Local);
-        let tomorrow = (local + Duration::hours(12)).date_naive() + Duration::days(1);
+        let tomorrow = local.date_naive() + Duration::days(1);
         let text = format!("明天 {:02}:{:02}", 9, 30);
         let (due, _) = parse_quick_reminder(&text, now).unwrap();
         assert_eq!(due.with_timezone(&Local).date_naive(), tomorrow);

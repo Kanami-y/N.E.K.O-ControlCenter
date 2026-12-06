@@ -1,5 +1,5 @@
-//! Version-independent CEF background seek. No top-level show, focus, global
-//! input, debug port, process launch or player-memory writes are involved.
+//! Version-independent CEF background seek and UIA transport controls. No top-level
+//! show, focus, global input, debug port, process launch or memory writes are involved.
 use std::time::{Duration,Instant};
 use windows::{core::{BOOL,PCWSTR},Win32::{Foundation::{CloseHandle,HANDLE,HWND,LPARAM,WPARAM,RECT,WAIT_OBJECT_0,WAIT_ABANDONED},System::Threading::{CreateMutexW,ReleaseMutex,WaitForSingleObject},UI::{HiDpi::*,Input::KeyboardAndMouse::IsWindowEnabled,WindowsAndMessaging::*}}};
 use crate::netease_control::Target;
@@ -31,7 +31,7 @@ struct Serial(HANDLE);
 impl Serial{fn enter()->Result<Self,String>{unsafe{
   let name="Local\\NekoControlCenter.NetEase.BackgroundSeek.v1".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
  let handle=CreateMutexW(None,false,PCWSTR(name.as_ptr())).map_err(|e|e.to_string())?;
- let status=WaitForSingleObject(handle,0);if status!=WAIT_OBJECT_0&&status!=WAIT_ABANDONED{let _=CloseHandle(handle);return Err("网易云正在处理另一条进度操作，请稍后重试".into())}Ok(Self(handle))
+  let status=WaitForSingleObject(handle,0);if status!=WAIT_OBJECT_0&&status!=WAIT_ABANDONED{let _=CloseHandle(handle);return Err("网易云正在处理另一条播放控制，请稍后重试".into())}Ok(Self(handle))
 }}}
 impl Drop for Serial{fn drop(&mut self){unsafe{let _=ReleaseMutex(self.0);let _=CloseHandle(self.0);}}}
 /// Restores only a temporarily resized child, and yields if the user changes the main window.
@@ -45,7 +45,7 @@ impl Drop for ChildSize{fn drop(&mut self){unsafe{
 /// Only restore the property bit added by this transaction; never disable a window.
 struct NoActivate{pid:u32,widget:HWND,kind:&'static str,added:bool}
 impl NoActivate{fn enter(pid:u32,host:HWND,widget:HWND)->Result<Self,String>{unsafe{
- if !owned(widget,pid)||!class(widget,"Chrome_WidgetWin_0")||!IsChild(host,widget).as_bool(){return Err("网易云后台控件层级已变化，已取消进度操作".into())}
+ if !owned(widget,pid)||!class(widget,"Chrome_WidgetWin_0")||!IsChild(host,widget).as_bool(){return Err("网易云后台控件层级已变化，已取消后台操作".into())}
  Self::protect(pid,widget,"Chrome_WidgetWin_0")
 }}fn root(pid:u32,root:HWND)->Result<Self,String>{unsafe{
  if !owned(root,pid)||!class(root,"OrpheusBrowserHost"){return Err("网易云主窗口已变化，已取消后台操作".into())}
@@ -83,6 +83,41 @@ pub fn inspect_resources(path:&std::path::Path)->Result<serde_json::Value,String
 pub fn available(target:&Target)->bool{target.available()&&windows(target.pid).is_some()}
 pub fn diagnostics(target:&Target)->serde_json::Value{let _dpi=Dpi::enter();unsafe{match windows(target.pid){Some((root,_,_,renderer))=>serde_json::json!({"pid":target.pid,"visible":IsWindowVisible(root).as_bool(),"minimized":IsIconic(root).as_bool(),"foreground":GetForegroundWindow()==root,"slider":renderer.and_then(|renderer|accessibility::slider(root,renderer,GetDpiForWindow(root).max(96)))}),None=>serde_json::json!({"pid":target.pid,"available":false})}}}
 pub fn metadata(target:&Target)->Option<(String,String)>{let(root,_,_,_)=windows(target.pid)?;let mut text=[0u16;1024];let n=unsafe{GetWindowTextW(root,&mut text)};if n<=0{return None}let title=String::from_utf16_lossy(&text[..n as usize]);let(song,artist)=title.rsplit_once(" - ")?;let(song,artist)=(song.trim(),artist.trim());if song.is_empty()||artist.is_empty(){return None}Some((song.into(),artist.into()))}
+
+pub fn transport(target:&Target,action:&str,valid:&dyn Fn()->bool)->Result<(),String>{
+ let action=accessibility::TransportAction::parse(action).ok_or("不支持的网易云后台播放操作")?;
+ if !available(target){return Err("网易云后台窗口尚未就绪，请稍后重试".into())}
+ let _serial=Serial::enter()?;let _dpi=Dpi::enter();
+ let (root,host,widget,mut renderer)=windows(target.pid).ok_or("网易云窗口已变化，已取消播放操作")?;
+ let root_focus=NoActivate::root(target.pid,root)?;let focus=NoActivate::enter(target.pid,host,widget)?;
+ let mut original=RECT::default();unsafe{GetClientRect(host,&mut original)}.map_err(|e|e.to_string())?;
+ let mut resize=None;
+ let needs_renderer=renderer.is_none_or(|renderer|{let mut rect=RECT::default();unsafe{GetClientRect(renderer,&mut rect)}.is_err()||rect.right<=0||rect.bottom<=0});
+ if needs_renderer{
+  let mut placement=WINDOWPLACEMENT{length:std::mem::size_of::<WINDOWPLACEMENT>()as u32,..Default::default()};
+  unsafe{GetWindowPlacement(root,&mut placement)}.map_err(|e|e.to_string())?;
+  let width=placement.rcNormalPosition.right-placement.rcNormalPosition.left;let height=placement.rcNormalPosition.bottom-placement.rcNormalPosition.top;
+  if !valid_size(width,height,unsafe{GetDpiForWindow(root)}.max(96)){return Err("网易云保存的窗口尺寸无效，已取消播放操作".into())}
+  resize=Some(ChildSize{pid:target.pid,root,host,width:original.right,height:original.bottom,iconic:unsafe{IsIconic(root)}.as_bool(),visible:unsafe{IsWindowVisible(root)}.as_bool()});
+  unsafe{SetWindowPos(host,None,0,0,width,height,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_ASYNCWINDOWPOS)}.map_err(|e|e.to_string())?;
+  let until=Instant::now()+Duration::from_millis(900);
+  while Instant::now()<until{
+   if !valid(){return Err("歌曲已变化，已取消播放操作".into())}
+   let Some((same,_,_,next))=windows(target.pid)else{return Err("网易云窗口已变化，已取消播放操作".into())};
+   if same!=root{return Err("网易云窗口已变化，已取消播放操作".into())}
+   if let Some(next)=next{let mut r=RECT::default();if unsafe{GetClientRect(next,&mut r)}.is_ok()&&r.right>width/2&&r.bottom>height/2{renderer=Some(next);std::thread::sleep(Duration::from_millis(60));break}}
+   std::thread::sleep(Duration::from_millis(20));
+  }
+ }
+ let renderer=renderer.filter(|w|owned(*w,target.pid)&&class(*w,"Chrome_RenderWidgetHostHWND")).ok_or("网易云后台播放控件未就绪，请稍后重试")?;
+ if !valid(){return Err("歌曲已变化，已取消播放操作".into())}
+ let focus_after_resize=NoActivate::enter(target.pid,host,widget)?;crate::netease_attention::arm(root,target.pid)?;
+ let result=accessibility::transport(root,renderer,unsafe{GetDpiForWindow(root)}.max(96),action);
+ std::thread::sleep(Duration::from_millis(80));
+ let restored_size=resize.as_ref().map(|r|(r.width,r.height));drop(resize);
+ if let Some((width,height))=restored_size{let until=Instant::now()+Duration::from_millis(900);while Instant::now()<until{let mut r=RECT::default();if !owned(host,target.pid)||unsafe{GetClientRect(host,&mut r)}.is_err()||r.right==width&&r.bottom==height{break}std::thread::sleep(Duration::from_millis(20));}}
+ drop(focus_after_resize);drop(focus);drop(root_focus);result
+}
 
 pub fn seek(target:&Target,seconds:f64,duration:f64,valid:&dyn Fn()->bool)->Result<f64,String>{
  let seconds=crate::netease_control::bounded_target(seconds,duration)?;

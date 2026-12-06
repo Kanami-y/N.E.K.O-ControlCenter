@@ -9,7 +9,6 @@ import (
 	"os"
 	"runtime/debug"
 
-	"dotisle/settings/consent"
 	"dotisle/settings/desktop"
 	"dotisle/settings/island"
 	"dotisle/settings/lyrics"
@@ -71,9 +70,6 @@ func main() {
 		return
 	}
 	defer releaseSingleInstance()
-	if !consent.Ensure(data) {
-		return
-	}
 	prefsPath, _, _ := prefs.Paths(data)
 	p, err := prefs.Load(prefsPath)
 	if err != nil {

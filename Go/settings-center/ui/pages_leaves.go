@@ -754,8 +754,14 @@ func (a *App) windowBody(c *ui.Context, p *Palette, x, y, w float32) float32 {
 		value := opt[1]
 		Chip(c, p, "字体范围"+opt[0], x+24+float32(i)*(scopeCw+8), y+60, scopeCw, 40, opt[0],
 			a.Prefs.FontScope == value, func() {
+				previous := a.Prefs.FontScope
 				a.Prefs.FontScope = value
-				a.savePrefs()
+				if err := a.savePrefsErr(); err != nil {
+					a.Prefs.FontScope = previous
+					a.pushToast("字体作用范围保存失败：" + err.Error())
+					return
+				}
+				a.command("refreshFont", nil)
 			})
 	}
 	Label(c, "换字体后控制中心文字块仍锚定原基线，矩形不移动。", x+24, y+104, 11, s.OnSurfaceVariant, false, w-48)

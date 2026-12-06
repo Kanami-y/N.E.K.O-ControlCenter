@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
 use std::path::Path;
+use std::time::Duration;
+#[cfg(not(target_os = "linux"))]
+use std::time::Instant;
 
 pub const NOTIFICATION_ACCESS_UNAVAILABLE: &str = "NotificationAccessUnavailable";
 pub const NOTIFICATION_DELIVERY_UNAVAILABLE: &str = "NotificationDeliveryUnavailable";
@@ -333,13 +336,7 @@ pub fn notification_listener() -> Option<Box<dyn PlatformNotificationListener>> 
 pub fn notification_access_report() -> NotificationAccessReport {
     #[cfg(target_os = "linux")]
     {
-        NotificationAccessReport {
-            available: true,
-            realtime_linux: true,
-            code: "Available".into(),
-            message: "可通过用户会话 D-Bus 观察新通知；不提供其他应用的历史通知或验证码读取。"
-                .into(),
-        }
+        linux_notification_access_report(probe_linux_notification_service())
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -350,6 +347,55 @@ pub fn notification_access_report() -> NotificationAccessReport {
             message: "当前平台没有向普通应用开放其他通知的公共读取接口；历史与验证码读取不可用。"
                 .into(),
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn probe_linux_notification_service() -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("无法启动通知能力探测：{error}"))?;
+    runtime.block_on(async {
+        let connection = tokio::time::timeout(Duration::from_secs(2), zbus::Connection::session())
+            .await
+            .map_err(|_| "用户会话 D-Bus 连接超时".to_owned())?
+            .map_err(|error| format!("无法连接用户会话 D-Bus（{error}）"))?;
+        let proxy = zbus::Proxy::new(
+            &connection,
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+        )
+        .await
+        .map_err(|error| format!("桌面通知服务不可用（{error}）"))?;
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            proxy.call::<&str, (), Vec<String>>("GetCapabilities", &()),
+        )
+        .await
+        .map_err(|_| "桌面通知能力查询超时".to_owned())?
+        .map_err(|error| format!("桌面通知能力查询失败（{error}）"))?;
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn linux_notification_access_report(probe: Result<(), String>) -> NotificationAccessReport {
+    match probe {
+        Ok(()) => NotificationAccessReport {
+            available: true,
+            realtime_linux: true,
+            code: "Available".into(),
+            message: "可通过用户会话 D-Bus 观察新通知；不提供其他应用的历史通知或验证码读取。"
+                .into(),
+        },
+        Err(error) => NotificationAccessReport {
+            available: false,
+            realtime_linux: false,
+            code: NOTIFICATION_ACCESS_UNAVAILABLE.into(),
+            message: format!("桌面通知服务当前不可用，将按退避策略重试：{error}"),
+        },
     }
 }
 
@@ -1157,6 +1203,7 @@ mod linux {
         stop: Option<Arc<AtomicBool>>,
         worker: Option<std::thread::JoinHandle<()>>,
         last_error: Arc<Mutex<Option<String>>>,
+        retry_after: Option<Instant>,
     }
 
     impl LinuxNotificationListener {
@@ -1166,12 +1213,35 @@ mod linux {
                 stop: None,
                 worker: None,
                 last_error: Arc::new(Mutex::new(None)),
+                retry_after: None,
             }
         }
     }
 
     impl PlatformNotificationListener for LinuxNotificationListener {
         fn start(&mut self) -> Result<(), String> {
+            if self
+                .worker
+                .as_ref()
+                .is_some_and(|worker| !worker.is_finished())
+            {
+                return Ok(());
+            }
+            // JoinHandle does not reap on drop. Always take a finished worker
+            // (and its channel/stop resources) before attempting a restart.
+            if let Some(worker) = self.worker.take() {
+                let _ = worker.join();
+            }
+            self.stop.take();
+            if let Ok(mut receiver) = self.receiver.lock() {
+                receiver.take();
+            }
+            if self
+                .retry_after
+                .is_some_and(|retry_after| Instant::now() < retry_after)
+            {
+                return Err("NotificationAccessUnavailable: 通知监听重试退避中".into());
+            }
             if self.worker.is_some() {
                 return Ok(());
             }
@@ -1277,6 +1347,14 @@ mod linux {
                             }
                         }
                         drop(connection);
+                        if !worker_stop.load(Ordering::Relaxed) {
+                            let mut error = last_error.lock().unwrap_or_else(|e| e.into_inner());
+                            if error.is_none() {
+                                *error = Some(
+                                    "NotificationAccessUnavailable: 通知监听连接已断开".into(),
+                                );
+                            }
+                        }
                     });
                 })
                 .map_err(|_| "NotificationAccessUnavailable: 无法创建通知监听线程".to_owned())?;
@@ -1294,17 +1372,33 @@ mod linux {
                 Ok(Err(error)) => {
                     stop.store(true, Ordering::Relaxed);
                     let _ = worker.join();
+                    self.retry_after = Some(Instant::now() + Duration::from_secs(5));
                     Err(error)
                 }
                 Err(_) => {
                     stop.store(true, Ordering::Relaxed);
                     let _ = worker.join();
+                    self.retry_after = Some(Instant::now() + Duration::from_secs(5));
                     Err("NotificationAccessUnavailable: 通知监听启动超时".into())
                 }
             }
         }
 
         fn poll(&mut self) -> Result<Vec<PlatformNotification>, String> {
+            if self
+                .worker
+                .as_ref()
+                .is_some_and(|worker| worker.is_finished())
+            {
+                let error = self
+                    .last_error
+                    .lock()
+                    .ok()
+                    .and_then(|guard| guard.clone())
+                    .unwrap_or_else(|| "NotificationAccessUnavailable: 通知监听连接已断开".into());
+                self.retry_after = Some(Instant::now() + Duration::from_secs(5));
+                return Err(error);
+            }
             let receiver = self
                 .receiver
                 .lock()
@@ -1340,6 +1434,7 @@ mod linux {
             if let Some(worker) = self.worker.take() {
                 let _ = worker.join();
             }
+            self.retry_after = None;
             self.receiver
                 .lock()
                 .map_err(|_| "NotificationAccessUnavailable: 通知监听状态锁已毒".to_owned())?
@@ -1947,5 +2042,22 @@ mod tests {
             NOTIFICATION_ACCESS_UNAVAILABLE
         );
         assert!(!notification_access_report().code.is_empty());
+    }
+
+    #[test]
+    fn linux_notification_access_reflects_probe_failure_and_success() {
+        let available = linux_notification_access_report(Ok(()));
+        assert!(available.available);
+        assert!(available.realtime_linux);
+        let unavailable = linux_notification_access_report(Err(
+            "org.freedesktop.DBus.Error.ServiceUnknown: notification daemon absent".into(),
+        ));
+        assert!(!unavailable.available);
+        assert!(!unavailable.realtime_linux);
+        assert_eq!(unavailable.code, NOTIFICATION_ACCESS_UNAVAILABLE);
+        assert!(unavailable
+            .message
+            .contains("org.freedesktop.DBus.Error.ServiceUnknown"));
+        assert!(unavailable.message.contains("重试"));
     }
 }
