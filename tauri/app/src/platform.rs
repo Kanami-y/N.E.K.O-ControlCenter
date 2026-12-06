@@ -2045,6 +2045,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn linux_notification_access_reflects_probe_failure_and_success() {
         let available = linux_notification_access_report(Ok(()));
         assert!(available.available);
