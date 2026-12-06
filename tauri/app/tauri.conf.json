@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "N.E.K.O Control Center",
+  "productName": "灵犀计划•部分•灵动岛N.E.K.O 控制中心",
   "version": "5.4.0",
   "identifier": "com.neko.control-center",
   "build": {
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "N.E.K.O 控制中心",
+        "title": "灵犀计划•部分•灵动岛N.E.K.O 控制中心",
         "width": 1180,
         "height": 780,
         "minWidth": 920,
@@ -99,8 +99,8 @@
       "minimumSystemVersion": "11.0"
     },
     "category": "Utility",
-    "shortDescription": "N.E.K.O 跨平台控制中心",
-    "longDescription": "N.E.K.O 控制中心的 Linux/macOS 跨平台外壳，提供灵动岛、桌面组件、本地设置、待办、专注、提醒、通知、OSD、蓝牙、电池、歌词、数据插件与受控更新。",
+    "shortDescription": "灵犀计划•部分•灵动岛N.E.K.O 控制中心",
+    "longDescription": "灵犀计划•部分•灵动岛N.E.K.O 控制中心的 Linux/macOS 跨平台外壳，提供灵动岛、桌面组件、本地设置、待办、专注、提醒、通知、OSD、蓝牙、电池、歌词、数据插件与受控更新。",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -75,6 +75,7 @@
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6m4-6v6"/>',
     edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    "more-horizontal": '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     layers: '<path d="m12 2 9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/>',
     bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 5.5v14"/>',
@@ -664,10 +665,18 @@
     $("#global-focus-text").textContent = session ? `${formatTime(session.remaining)} · ${modeLabel(session.mode)}` : "开始专注";
     const moduleMap = state.settings?.modules || {};
     const navModules = { todos: "todos", focus: "focus", history: "history", lyrics: "lyrics", plugins: "plugins" };
-    $$(".nav-item").forEach((button) => {
+    $$("[data-nav-view]").forEach((button) => {
       const module = navModules[button.dataset.view];
       button.classList.toggle("hidden", Boolean(module && moduleMap[module] === false));
     });
+  }
+
+  function setMobileMenu(open) {
+    const button = $("#nav-more");
+    const menu = $("#nav-more-menu");
+    if (!button || !menu) return;
+    button.setAttribute("aria-expanded", String(open));
+    menu.hidden = !open;
   }
 
   function renderOverview() {
@@ -888,6 +897,7 @@
   }
 
   function go(view, section) {
+    setMobileMenu(false);
     if (view === "capabilities") {
       view = "settings";
       section = "capabilities";
@@ -900,7 +910,17 @@
     }
     state.view = view;
     $$(".view").forEach((element) => element.classList.toggle("active", element.id === `view-${view}`));
-    $$(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === view));
+    $$("[data-nav-view]").forEach((button) => {
+      const active = button.dataset.view === view;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    const more = $("#nav-more");
+    const moreCurrent = ["history", "lyrics", "services", "plugins", "settings"].includes(view);
+    more?.classList.toggle("active", moreCurrent);
+    if (moreCurrent) more?.setAttribute("aria-current", "page");
+    else more?.removeAttribute("aria-current");
     $("#view-title").textContent = VIEW_TITLES[view] || view;
     if (view === "settings" && section) selectSettingsSection(section);
     if (view === "lyrics" && !state.lyricFiles.length && state.settings?.lyrics?.local_folders?.length) {
@@ -1408,7 +1428,26 @@
   }
 
   function bindEvents() {
-    $$(".nav-item").forEach((button) => button.addEventListener("click", () => go(button.dataset.view)));
+    $$("[data-nav-view]").forEach((button) => button.addEventListener("click", () => go(button.dataset.view)));
+    $("#nav-more")?.addEventListener("click", () => setMobileMenu($("#nav-more").getAttribute("aria-expanded") !== "true"));
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest("#nav-more, #nav-more-menu")) setMobileMenu(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && $("#nav-more")?.getAttribute("aria-expanded") === "true") {
+        setMobileMenu(false);
+        $("#nav-more").focus();
+      }
+    });
+    const platformCard = $("#platform-card");
+    const compactLayout = window.matchMedia("(max-width: 1180px)");
+    if (platformCard && compactLayout) {
+      platformCard.open = !compactLayout.matches;
+      platformCard.querySelector("summary")?.addEventListener("click", () => { platformCard.dataset.userToggled = "true"; });
+      compactLayout.addEventListener?.("change", (event) => {
+        if (platformCard.dataset.userToggled !== "true") platformCard.open = !event.matches;
+      });
+    }
     $$("[data-go]").forEach((button) => button.addEventListener("click", () => go(button.dataset.go)));
     $("#quick-refresh").addEventListener("click", () => refresh(false).catch((error) => toast(errorMessage(error), "error")));
     $("#refresh-services-button").addEventListener("click", () => loadServiceCatalogs().then(() => toast("服务能力已刷新")).catch((error) => toast(errorMessage(error), "error")));

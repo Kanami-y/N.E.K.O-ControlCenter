@@ -101,6 +101,12 @@ type settingsPanelState struct {
 	query             string
 	navScroll, scroll ui.ScrollState
 	bodyHeight        float32
+	anchors           map[uint8][]settingAnchor
+}
+
+type settingAnchor struct {
+	title  string
+	offset float32
 }
 
 func (a *App) centerPage() int {
@@ -133,7 +139,11 @@ func (a *App) settingsPanelView(c *ui.Context, w, h float32) {
 		}
 	}
 	state := &a.settingsPanel
+	if state.anchors == nil {
+		state.anchors = make(map[uint8][]settingAnchor)
+	}
 	category, section := settingLocation(settingLeaf(a.SettingsTab))
+	anchors := state.anchors[section.tab]
 	group := settingsCategories[category]
 	margin := min(float32(24), max(float32(8), (w-760)/4))
 	pw, ph := min(w-margin*2, float32(1260)), h-32
@@ -181,6 +191,10 @@ func (a *App) settingsPanelView(c *ui.Context, w, h float32) {
 				if len(group.sections) > 1 {
 					top = a.settingsSubcategories(c, &p, group.sections, section.tab, x, top, bodyW) + 10
 				}
+				if len(anchors) > 1 {
+					top = a.settingsAnchors(c, &p, anchors, x, top, bodyW) + 2
+				}
+				state.anchors[section.tab] = nil
 				ui.Scroll(c).Key("settings-body-" + strconv.Itoa(int(section.tab))).Absolute().Left(x - 3).Top(top).
 					Width(bodyW + 14).Height(ph - top - 16).Scrollbars(false).TrackScroll(&state.scroll).
 					Label("设置选项").Children(func() {
@@ -190,9 +204,12 @@ func (a *App) settingsPanelView(c *ui.Context, w, h float32) {
 							state.bodyHeight = height
 							c.AnimationFrame()
 						}
+						if len(state.anchors[section.tab]) != len(anchors) {
+							c.AnimationFrame()
+						}
 					})
 				})
-				close := ui.ButtonBase(c).Key("settings-close").Absolute().Left(pw - 46).Top(15).Width(32).Height(32).
+				close := ui.ButtonBase(c).Key("settings-close").Absolute().Left(pw - 54).Top(11).Width(40).Height(40).
 					Radius(16).Label("关闭设置").Cursor(ui.CursorPointer)
 				closeBg := AlphaCol(0x111827, 0.05)
 				if p.Dark {
@@ -203,7 +220,7 @@ func (a *App) settingsPanelView(c *ui.Context, w, h float32) {
 				if close.Clicked() {
 					a.closeSettings()
 				}
-				close.Children(func() { Icon(c, "close", 8, 8, 16, s.OnSurfaceVariant).IgnoreInput(true) })
+				close.Children(func() { Icon(c, "close", 12, 12, 16, s.OnSurfaceVariant).IgnoreInput(true) })
 			})
 		})
 	})
@@ -211,7 +228,7 @@ func (a *App) settingsPanelView(c *ui.Context, w, h float32) {
 
 func (a *App) settingsSidebar(c *ui.Context, p *Palette, w, h float32, active int) {
 	state, s := &a.settingsPanel, &p.Scheme
-	searchBox := ui.Box(c).Absolute().Left(14).Top(22).Width(w - 28).Height(37).Radius(10).IgnoreInput(true)
+	searchBox := ui.Box(c).Absolute().Left(12).Top(18).Width(w - 24).Height(44).Radius(12).IgnoreInput(true)
 	if p.HighContrast {
 		searchBox.Background(Col(s.SecondaryContainer))
 	} else if p.Dark {
@@ -222,7 +239,7 @@ func (a *App) settingsSidebar(c *ui.Context, p *Palette, w, h float32, active in
 	}
 	Icon(c, "search", 25, 32, 17, s.OnSurfaceVariant).IgnoreInput(true)
 	old := state.query
-	ui.TextInput(c, &state.query).Absolute().Left(47).Top(22).Width(w-63).Height(37).
+	ui.TextInput(c, &state.query).Absolute().Left(47).Top(20).Width(w-63).Height(40).
 		Placeholder("搜索设置").Font(UIFont).FontSize(13).TextColor(Col(s.OnSurface)).Background(ui.Transparent).
 		Border(0, ui.Transparent).Label("搜索设置").OnTextKey(func(k ui.TextKey) bool {
 		if k.Mods != 0 || k.Key != ui.KeyEnter {
@@ -264,10 +281,10 @@ func (a *App) settingsSidebar(c *ui.Context, p *Palette, w, h float32, active in
 	ui.Scroll(c).Key("settings-navigation").Absolute().Left(12).Top(top).Width(w - 24).Height(h - top - 19).
 		Scrollbars(false).TrackScroll(&state.navScroll).Label("设置分类").Children(func() {
 		if query == "" {
-			ui.Box(c).Width(w - 24).Height(float32(len(settingsCategories)) * 43).Children(func() {
+			ui.Box(c).Width(w - 24).Height(float32(len(settingsCategories)) * 48).Children(func() {
 				for i, category := range settingsCategories {
 					tab := category.sections[0].tab
-					a.settingsNavItem(c, p, "设置分类 "+category.name, category.name, category.icon, w-24, float32(i)*43, i == active, func() {
+					a.settingsNavItem(c, p, "设置分类 "+category.name, category.name, category.icon, w-24, float32(i)*48, i == active, func() {
 						if i != active {
 							a.openSettings(tab)
 						}
@@ -282,11 +299,11 @@ func (a *App) settingsSidebar(c *ui.Context, p *Palette, w, h float32, active in
 			Label(c, "没有匹配的设置", 6, 6, 13, s.OnSurfaceVariant, false, w-36)
 			return
 		}
-		ui.Box(c).Width(w - 24).Height(float32(len(matches)) * 43).Children(func() {
+		ui.Box(c).Width(w - 24).Height(float32(len(matches)) * 48).Children(func() {
 			for i, tab := range matches {
 				category, section := settingLocation(tab)
 				a.settingsNavItem(c, p, "设置搜索结果 "+section.name, section.name, settingsCategories[category].icon,
-					w-24, float32(i)*43, false, func() { a.openSettings(tab) })
+					w-24, float32(i)*48, false, func() { a.openSettings(tab) })
 			}
 		})
 	})
@@ -298,7 +315,7 @@ func (a *App) settingsNavItem(c *ui.Context, p *Palette, label, name, icon strin
 	if selected {
 		base, tile, ink = Col(s.High), s.Primary, s.OnPrimary
 	}
-	e := ui.ButtonBase(c).Key(label).Absolute().Left(0).Top(y).Width(w).Height(39).Radius(11).Background(base).
+	e := ui.ButtonBase(c).Key(label).Absolute().Left(0).Top(y).Width(w).Height(44).Radius(12).Background(base).
 		Label(label).AccessSelected(selected).Cursor(ui.CursorPointer)
 	if !p.HighContrast && selected {
 		if p.Dark {
@@ -317,7 +334,7 @@ func (a *App) settingsNavItem(c *ui.Context, p *Palette, label, name, icon strin
 		action()
 	}
 	e.Children(func() {
-		tileBox := ui.Box(c).Absolute().Left(8).Top(7).Width(25).Height(25).Radius(7).IgnoreInput(true)
+		tileBox := ui.Box(c).Absolute().Left(8).Top(8).Width(28).Height(28).Radius(8).IgnoreInput(true)
 		if selected && !p.HighContrast {
 			if p.Dark {
 				tileBox.Background(Col(0xF3F4F6))
@@ -335,8 +352,8 @@ func (a *App) settingsNavItem(c *ui.Context, p *Palette, label, name, icon strin
 		} else {
 			tileBox.Background(Col(tile))
 		}
-		Icon(c, icon, 13, 12, 15, ink).IgnoreInput(true)
-		Label(c, name, 42, 10, 14, s.OnSurface, selected, w-50).IgnoreInput(true)
+		Icon(c, icon, 13, 14, 17, ink).IgnoreInput(true)
+		Label(c, name, 43, 12, 14, s.OnSurface, selected, w-51).IgnoreInput(true)
 	})
 }
 
@@ -346,10 +363,10 @@ func (a *App) settingsSubcategories(c *ui.Context, p *Palette, sections []settin
 	for _, section := range sections {
 		bw := float32(len([]rune(section.name))*13 + 22)
 		if left > x && left+bw > x+w {
-			left, y = x, y+36
+			left, y = x, y+46
 		}
 		e := ui.ButtonBase(c).Key("settings-section-" + strconv.Itoa(int(section.tab))).Absolute().Left(left).Top(y).
-			Width(bw).Height(31).Radius(10).Label("设置分组 " + section.name).AccessSelected(section.tab == active).
+			Width(bw).Height(40).Radius(12).Label("设置分组 " + section.name).AccessSelected(section.tab == active).
 			Cursor(ui.CursorPointer)
 		base, ink := Col(s.SecondaryContainer), s.OnSurfaceVariant
 		if !p.HighContrast {
@@ -376,10 +393,41 @@ func (a *App) settingsSubcategories(c *ui.Context, p *Palette, sections []settin
 		if e.Clicked() {
 			a.openSettings(section.tab)
 		}
-		e.Children(func() { CenteredText(c, section.name, 0, 0, bw, 31, 13, ink, section.tab == active).IgnoreInput(true) })
+		e.Children(func() { CenteredText(c, section.name, 0, 0, bw, 40, 13, ink, section.tab == active).IgnoreInput(true) })
 		left += bw + 6
 	}
-	return y + 31
+	return y + 40
+}
+
+// settingsAnchors keeps long setting pages navigable without introducing a
+// permanent second sidebar. Positions are measured while the page is rendered.
+func (a *App) settingsAnchors(c *ui.Context, p *Palette, anchors []settingAnchor, x, y, w float32) float32 {
+	s := &p.Scheme
+	left, rowY := x, y
+	for i, anchor := range anchors {
+		bw := float32(len([]rune(anchor.title))*12 + 24)
+		if left > x && left+bw > x+w {
+			left, rowY = x, rowY+46
+		}
+		e := ui.ButtonBase(c).Key("settings-anchor-" + strconv.Itoa(i)).Absolute().Left(left).Top(rowY).
+			Width(bw).Height(40).Radius(12).Label("页内锚点 " + anchor.title).Cursor(ui.CursorPointer)
+		base := Col(s.SecondaryContainer)
+		if !p.HighContrast {
+			if p.Dark {
+				base = AlphaCol(0xFFFFFF, 0.06)
+			} else {
+				base = AlphaCol(0x111827, 0.045)
+			}
+		}
+		e.Background(base).Border(1, AlphaCol(s.OnSurfaceVariant, 0.12))
+		hoverLayer(&e, base, s.OnSurface, true)
+		if e.Clicked() {
+			a.settingsPanel.scroll.ScrollTo(0, anchor.offset, ui.Smooth)
+		}
+		e.Children(func() { CenteredText(c, anchor.title, 0, 0, bw, 40, 12, s.OnSurfaceVariant, false).IgnoreInput(true) })
+		left += bw + 8
+	}
+	return rowY + 40
 }
 
 func (a *App) settingsBody(c *ui.Context, p *Palette, tab uint8, x, y, w float32) float32 {

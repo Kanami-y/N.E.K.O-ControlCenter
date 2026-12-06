@@ -9,6 +9,7 @@ mod service;
 mod system;
 
 use neko_control_center_core::ipc::{self, IpcListener};
+use serde_json::json;
 use service::Service;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder};
@@ -19,6 +20,18 @@ fn focus_main_window(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+fn route_ipc_request(
+    request: &ipc::Request,
+    show_main_window: impl FnOnce() -> ipc::Response,
+    dispatch: impl FnOnce(&ipc::Request) -> ipc::Response,
+) -> ipc::Response {
+    if request.command == "show_main_window" {
+        show_main_window()
+    } else {
+        dispatch(request)
     }
 }
 
@@ -91,10 +104,20 @@ fn main() {
                 }
             });
             let ipc_service = service.clone();
+            let ipc_app = app.handle().clone();
             let listener = IpcListener::bind()?;
             std::thread::spawn(move || {
                 ipc::serve(listener, move |request| {
-                    ipc_service.dispatch(&request.command, request.value.clone())
+                    route_ipc_request(
+                        request,
+                        || {
+                            let app = ipc_app.clone();
+                            let main_app = app.clone();
+                            let _ = app.run_on_main_thread(move || focus_main_window(&main_app));
+                            ipc::Response::success(json!({"shown": true}))
+                        },
+                        |request| ipc_service.dispatch(&request.command, request.value.clone()),
+                    )
                 });
             });
             build_tray(app.handle())?;
@@ -223,5 +246,50 @@ fn main() {
     if let Err(error) = result {
         eprintln!("N.E.K.O 控制中心启动失败：{error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(command: &str) -> ipc::Request {
+        ipc::Request {
+            version: ipc::IPC_VERSION,
+            command: command.into(),
+            value: serde_json::Value::Null,
+        }
+    }
+
+    #[test]
+    fn show_main_window_wakes_without_dispatching_a_service_command() {
+        let mut woke = false;
+
+        let response = route_ipc_request(
+            &request("show_main_window"),
+            || {
+                woke = true;
+                ipc::Response::success(json!({"shown": true}))
+            },
+            |_| panic!("show_main_window must not reach Service::dispatch"),
+        );
+
+        assert!(woke);
+        assert_eq!(response, ipc::Response::success(json!({"shown": true})));
+    }
+
+    #[test]
+    fn other_requests_keep_using_the_service_dispatcher() {
+        let expected = ipc::Response::success(json!({"version": "test"}));
+        let response = route_ipc_request(
+            &request("get_state"),
+            || panic!("get_state must not wake the main window"),
+            |request| {
+                assert_eq!(request.command, "get_state");
+                expected.clone()
+            },
+        );
+
+        assert_eq!(response, expected);
     }
 }

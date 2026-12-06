@@ -69,7 +69,7 @@
     text("focus-label", focus ? `${focus.mode === "short-break" ? "短休息" : focus.mode === "long-break" ? "长休息" : "专注"} · ${focus.status}` : "准备开始专注");
     renderNotifications(state);
 
-    text("detail-title", media?.title || focus ? (media?.title || "专注计时") : "N.E.K.O 控制中心");
+    text("detail-title", media?.title || focus ? (media?.title || "专注计时") : "N.E.K.O");
     text("detail-focus", focus ? R.formatRemaining(focus.remaining_seconds) : "未开始");
     text("detail-todos", `${pending.length} 项待办`);
     text("detail-media", media ? `${media.status === "playing" ? "播放中" : "已暂停"}` : "未检测到");
