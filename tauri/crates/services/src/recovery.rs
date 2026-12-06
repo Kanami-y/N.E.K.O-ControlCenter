@@ -360,7 +360,7 @@ fn snapshot_file(
         }
     }
     let mode = unix_mode(source)?;
-    let (size_bytes, sha256) = atomic_copy_file(source, destination, maximum, mode)?;
+    let (size_bytes, sha256) = atomic_copy_file(source, destination, maximum, Some(0o600))?;
     Ok(FileSnapshot {
         target_path,
         size_bytes,
