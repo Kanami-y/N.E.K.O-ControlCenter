@@ -188,7 +188,7 @@ func TestDefaultDataDirNeverAdoptsLegacyProfile(t *testing.T) {
 	if err := os.MkdirAll(oldPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := defaultDataDir(root); got != oldPath {
+	if got := defaultDataDir(root); got != newPath {
 		t.Fatalf("legacy profile must not be reused: %q", got)
 	}
 	if got := defaultDataDir(root); got != newPath {
