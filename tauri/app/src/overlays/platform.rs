@@ -201,10 +201,13 @@ mod tests {
         assert_eq!(report.capabilities["fullscreen_layer"], "unsupported");
         assert_eq!(report.capabilities["fullscreen_detection"], "unsupported");
         assert_eq!(report.capabilities["input_region"], "degraded");
+        #[cfg(target_os = "linux")]
         assert_eq!(
             report.available,
             std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some()
         );
+        #[cfg(not(target_os = "linux"))]
+        assert!(report.available);
     }
 
     #[test]
