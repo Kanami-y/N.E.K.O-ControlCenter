@@ -427,6 +427,7 @@ impl App {
         } else {
             config::load(&data.join("settings.json"))
         };
+        let greeting_pending = !demo && settings["StartupGreetingEnabled"].as_bool().unwrap_or(true);
         let options =
             serde_json::from_value::<Options>(settings["Motion"].clone()).unwrap_or_default();
         let backend = if demo {
@@ -665,7 +666,7 @@ impl App {
             widget_metrics: Default::default(),
             resident: Default::default(),
             last_widget_host: now - Duration::from_secs(6),
-            greeting_pending: false,
+            greeting_pending,
             alerts: Default::default(),
             device_watch: Default::default(),
             weather_watch: Default::default(),
@@ -5876,6 +5877,11 @@ impl App {
                 if !action.is_empty(){self.pending_center_action=json!({"action":action,"id":id});}
                 json!({"success":true})
             }
+            "refreshFont" => {
+                config::resolve_render_font(&mut self.settings, &self.data.join("settings.json"));
+                self.dirty = true;
+                json!({"success":true})
+            }
             "exit" => {
                 let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
                 json!({"success":true})
@@ -7341,7 +7347,6 @@ unsafe fn icon_preview(
     }
     Ok(())
 }
-mod consent;
 fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
     unsafe {
         let args = std::env::args().collect::<Vec<_>>();
@@ -7538,7 +7543,6 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         } else {
             base.join("Data")
         };
-        if !demo && !consent::ensure(&data)? {return Ok(())}
         if !demo
             && std::env::var_os("LYRICISLAND_TEST_PIPE").is_none()
             && !base.join("Portable.json").is_file()
@@ -8128,13 +8132,6 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         let pipe = std::env::var("LYRICISLAND_TEST_PIPE")
             .unwrap_or_else(|_| lyric_core::brand::SETTINGS_PIPE.into());
         app._server = Some(Server::new_compat(&pipe, settings_callback));
-        if should_open_tutorial(
-            app.demo,
-            std::env::var_os("LYRICISLAND_TEST_PIPE").is_some(),
-            app.flag("GesturePracticeSeen", false),
-        ) {
-            app.show_settings_page("gestureTutorial");
-        }
         app.greeting_pending = app.flag("StartupGreetingEnabled", true)
             && !app.demo
             && std::env::var_os("LYRICISLAND_TEST_PIPE").is_none()
@@ -8260,27 +8257,12 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
         Ok(())
     }
 }
-fn should_open_tutorial(demo: bool, test: bool, seen: bool) -> bool {
-    !demo && !test && !seen
-}
-
 fn installer_path(base: &Path) -> PathBuf {
     [lyric_core::brand::SETUP_EXE, "N.E.K.O.Setup.exe", "DotIsle.Setup.exe"]
         .iter()
         .map(|name| base.join(name))
         .find(|path| path.is_file())
         .unwrap_or_else(|| base.join(lyric_core::brand::SETUP_EXE))
-}
-
-#[cfg(test)]
-mod login_tests {
-    #[test]
-    fn practice_is_required_once_in_normal_launches() {
-        assert!(super::should_open_tutorial(false, false, false));
-        assert!(!super::should_open_tutorial(false, false, true));
-        assert!(!super::should_open_tutorial(true, false, false));
-        assert!(!super::should_open_tutorial(false, true, false));
-    }
 }
 
 #[cfg(test)]

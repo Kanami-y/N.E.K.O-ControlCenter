@@ -207,7 +207,7 @@ func (a *App) applyPendingPage() {
 	case "music", "lyrics":
 		a.openSettings(241)
 	case "about", "updates", "update":
-		a.openSettings(3)
+		a.openSettings(4)
 	default:
 		a.openSettings(TabRoot)
 	}

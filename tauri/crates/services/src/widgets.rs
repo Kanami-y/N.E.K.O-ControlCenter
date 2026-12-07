@@ -73,9 +73,10 @@ pub enum WidgetType {
     QuickDock,
     Quote,
     AppFolder,
+    Plugin,
 }
 impl WidgetType {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Clock,
         Self::Calendar,
         Self::Todos,
@@ -102,6 +103,7 @@ impl WidgetType {
         Self::QuickDock,
         Self::Quote,
         Self::AppFolder,
+        Self::Plugin,
     ];
     pub fn id(self) -> &'static str {
         match self {
@@ -131,6 +133,7 @@ impl WidgetType {
             Self::QuickDock => "quick-dock",
             Self::Quote => "quote",
             Self::AppFolder => "app-folder",
+            Self::Plugin => "plugin",
         }
     }
     pub fn from_id(id: &str) -> Option<Self> {
@@ -164,6 +167,7 @@ impl WidgetType {
             Self::QuickDock => "快捷控制",
             Self::Quote => "杂志日签",
             Self::AppFolder => "应用文件夹",
+            Self::Plugin => "数据插件",
         }
     }
     pub fn description(self) -> &'static str {
@@ -188,12 +192,13 @@ impl WidgetType {
             Self::ScreenTime => "看看今天与过去一周的用机时间",
             Self::PhotoFrame => "把喜欢的桌搭图或回忆摆在桌面",
             Self::Dropzone => "拖放文件集中暂存，随手取用整理",
-            Self::SystemPro => "实时 CPU、GPU、内存与网卡吞吐波形",
+            Self::SystemPro => "CPU、内存、磁盘与网络真实指标；不提供 GPU 或吞吐波形",
             Self::AnalogClock => "精工表盘刻度与经典橙色秒针",
             Self::ActivityRings => "专注、待办与活跃度同心进度三环",
             Self::QuickDock => "控制中心风格的专注、播控与待办快捷磁贴",
             Self::Quote => "极简杂志大留白排版，点击切换灵感语录",
             Self::AppFolder => "四宫格或九宫格收纳常用应用，一点即开",
+            Self::Plugin => "只读展示本地数据插件的声明式桌面视图，不执行脚本",
         }
     }
     pub fn default_size(self) -> WidgetSize {
@@ -307,11 +312,11 @@ pub fn validate_layout(items: &[WidgetPlacement]) -> Result<(), AppError> {
 mod tests {
     use super::*;
     #[test]
-    fn all_26_ids_are_unique_and_round_trip() {
-        assert_eq!(WidgetType::ALL.len(), 26);
+    fn all_widget_ids_are_unique_and_round_trip() {
+        assert_eq!(WidgetType::ALL.len(), 27);
         let ids: std::collections::HashSet<_> =
             WidgetType::ALL.into_iter().map(|kind| kind.id()).collect();
-        assert_eq!(ids.len(), 26);
+        assert_eq!(ids.len(), 27);
         for kind in WidgetType::ALL {
             assert_eq!(WidgetType::from_id(kind.id()), Some(kind));
             assert_eq!(kind.metadata().styles, vec![WidgetStyle::Original]);
@@ -332,7 +337,7 @@ mod tests {
     }
     #[test]
     fn unknown_ids_duplicates_and_fake_styles_rejected() {
-        assert!(WidgetType::from_id("plugin").is_none());
+        assert_eq!(WidgetType::from_id("plugin"), Some(WidgetType::Plugin));
         let item = WidgetPlacement::new("a", WidgetType::Clock);
         assert!(validate_layout(&[item.clone(), item]).is_err());
         let mut value = serde_json::to_value(WidgetPlacement::new("a", WidgetType::Clock)).unwrap();

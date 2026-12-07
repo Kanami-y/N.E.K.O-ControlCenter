@@ -51,6 +51,42 @@ func (a *App) islandString(key, def string) string {
 	return v
 }
 
+func (a *App) islandStringSlice(key string) []string {
+	var values []string
+	appendValue := func(value string) {
+		value = trimSpace(value)
+		if value != "" && !containsStringFold(values, value) {
+			values = append(values, value)
+		}
+	}
+	switch value := a.islandSetting(key, nil).(type) {
+	case []any:
+		for _, item := range value {
+			if text, ok := item.(string); ok {
+				appendValue(text)
+			}
+		}
+	case []string:
+		for _, item := range value {
+			appendValue(item)
+		}
+	case string:
+		for _, item := range strings.Split(value, ";") {
+			appendValue(item)
+		}
+	}
+	return values
+}
+
+func containsStringFold(values []string, wanted string) bool {
+	for _, value := range values {
+		if equalFold(value, wanted) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) islandFloat(key string, def float64) float64 {
 	v, _ := a.islandSetting(key, def).(float64)
 	return v
@@ -504,7 +540,7 @@ func (a *App) islandTabPlayers(c *ui.Context, p *Palette, x, y, w float32) float
 	})
 	y += 124
 	if mode == "Selected" {
-		selected := strings.ToLower(a.islandString("SelectedSources", ""))
+		selected := a.islandStringSlice("SelectedSources")
 		for _, group := range playerGroups {
 			title, _ := group[0].(string)
 			players, _ := group[1].([][2]string)
@@ -513,7 +549,7 @@ func (a *App) islandTabPlayers(c *ui.Context, p *Palette, x, y, w float32) float
 			cw := (w - 16) / 3
 			for i, player := range players {
 				pid := player[1]
-				on := strings.Contains(selected, strings.ToLower(pid))
+				on := containsStringFold(selected, pid)
 				Chip(c, p, "player-"+pid, x+float32(i%3)*(cw+8), y+float32(i/3)*50, cw, 42,
 					player[0], on, func() {
 						a.togglePlayer(pid)
@@ -535,13 +571,7 @@ func (a *App) islandTabPlayers(c *ui.Context, p *Palette, x, y, w float32) float
 
 // togglePlayer flips one player in the SelectedSources list (model.rs player_selection).
 func (a *App) togglePlayer(id string) {
-	current := a.islandString("SelectedSources", "")
-	var list []string
-	for _, item := range strings.Split(current, ";") {
-		if item = trimSpace(item); item != "" {
-			list = append(list, item)
-		}
-	}
+	list := a.islandStringSlice("SelectedSources")
 	found := false
 	for i, item := range list {
 		if equalFold(item, id) {
@@ -552,6 +582,13 @@ func (a *App) togglePlayer(id string) {
 	}
 	if !found {
 		list = append(list, id)
+	}
+	if a.State != nil {
+		optimistic := make([]any, 0, len(list))
+		for _, item := range list {
+			optimistic = append(optimistic, item)
+		}
+		a.settings()["SelectedSources"] = optimistic
 	}
 	a.pushNative("SelectedSources", list)
 }

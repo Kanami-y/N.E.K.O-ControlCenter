@@ -24,18 +24,19 @@
     "screen-time": ["用机时长", "看看今天与过去一周的用机时长"],
     "photo-frame": ["拍立得相框", "把喜欢的桌搭图或回忆摆在桌面"],
     dropzone: ["文件暂存台", "拖放文件集中暂存，随手取用整理"],
-    "system-pro": ["性能探针 Pro", "实时 CPU、GPU、内存与网卡吞吐波形"],
+    "system-pro": ["性能探针 Pro", "CPU、内存、磁盘与网络真实指标；不提供 GPU 或吞吐波形"],
     "analog-clock": ["模拟表盘", "精工表盘刻度与经典橙色秒针"],
     "activity-rings": ["效率三环", "专注、待办与活跃度同心进度三环"],
     "quick-dock": ["快捷控制", "控制中心风格的专注、播控与待办快捷磁贴"],
     quote: ["杂志日签", "极简杂志大留白排版，点击切换灵感语录"],
     "app-folder": ["应用文件夹", "四宫格或九宫格收纳常用应用，一点即开"],
+    plugin: ["数据插件", "只读展示本地数据插件的声明式桌面视图，不执行脚本"],
   };
   const REAL_WIDGETS = new Set([
     "clock", "calendar", "todos", "focus", "music", "system", "note", "anniversary", "weather",
     "today", "battery", "storage", "world-clock", "launcher", "focus-stats", "wireless", "schedule",
     "photo-frame", "system-pro", "analog-clock", "activity-rings", "quick-dock", "quote", "app-folder",
-    "dropzone",
+    "dropzone", "plugin",
   ]);
   const widgetLabel = (type) => WIDGETS[type]?.[0] || type;
   const widgetDescription = (type) => WIDGETS[type]?.[1] || "";
@@ -453,8 +454,41 @@
     if (type === "photo-frame") return photoWidget(placement);
     if (type === "screen-time") return screenTimeWidget(placement);
     if (type === "dropzone") return dropzoneWidget(placement, interactive);
+    if (type === "plugin") return pluginWidget(placement, state);
     const wrapper = R.el("div", "widget-basic");
     wrapper.append(R.el("div", "widget-basic-badge", "基础信息"), unavailable("平台数据尚未接入；保留真实目录与配置，不生成演示指标。"));
+    return wrapper;
+  }
+
+  function pluginWidget(placement, state) {
+    const id = placement.config?.pluginId;
+    if (typeof id !== "string" || !id.trim()) {
+      return unavailable("在高级配置中设置 pluginId 为已启用数据插件的 ID。");
+    }
+    const plugin = state?.plugins?.plugins?.find((item) => item.id === id);
+    if (!plugin) return unavailable("未找到已启用的数据插件，或插件已被移除。");
+    const wrapper = R.el("div", "widget-plugin");
+    if (plugin.error) wrapper.append(R.el("div", "widget-plugin-error", plugin.error));
+    const blocks = Array.isArray(plugin.blocks) ? plugin.blocks : [];
+    if (!blocks.length && !plugin.error) wrapper.append(unavailable("该插件没有声明桌面视图。"));
+    for (const block of blocks.slice(0, 64)) {
+      if (!block || typeof block !== "object") continue;
+      if (block.type === "text" && typeof block.text === "string") wrapper.append(R.el("p", "widget-plugin-text", block.text));
+      else if (block.type === "metric" && typeof block.label === "string" && Number.isFinite(block.value)) {
+        const row = R.el("div", "widget-plugin-metric");
+        row.append(R.el("span", "widget-plugin-label", block.label), R.el("strong", "widget-plugin-value", `${block.value}${typeof block.unit === "string" ? block.unit : ""}`));
+        wrapper.append(row);
+      } else if (block.type === "progress" && typeof block.label === "string" && Number.isFinite(block.value) && Number.isFinite(block.max) && block.max > 0) {
+        const row = R.el("div", "widget-plugin-progress");
+        const ratio = Math.min(1, Math.max(0, block.value / block.max));
+        row.append(R.el("span", "widget-plugin-label", block.label), R.el("span", "widget-plugin-value", `${block.value} / ${block.max}${typeof block.unit === "string" ? block.unit : ""}`));
+        const track = R.el("div", "widget-plugin-track");
+        track.append(R.el("div", "widget-plugin-fill"));
+        track.firstChild.style.width = `${ratio * 100}%`;
+        row.append(track);
+        wrapper.append(row);
+      } else if (block.type === "divider") wrapper.append(R.el("hr", "widget-plugin-divider"));
+    }
     return wrapper;
   }
 

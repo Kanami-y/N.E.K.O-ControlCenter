@@ -312,7 +312,7 @@ pub struct OverlayConfig {
     pub desktop: DesktopConfig,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayPlacement {
     pub id: String,
@@ -957,6 +957,8 @@ impl OverlayStore {
         }
         let mut candidate = inner.config.clone();
         candidate.apply(patch)?;
+        let previous_config = inner.config.clone();
+        let previous_runtime = inner.runtime.clone();
         inner.revision += 1;
         inner.config = candidate.clone();
         inner.runtime.base_mode = candidate.island.mode;
@@ -974,7 +976,12 @@ impl OverlayStore {
         inner
             .runtime
             .reconcile(candidate.island.enabled, now_seconds());
-        self.persist_locked(&inner)?;
+        if let Err(error) = self.persist_locked(&inner) {
+            inner.revision -= 1;
+            inner.config = previous_config;
+            inner.runtime = previous_runtime;
+            return Err(error);
+        }
         drop(inner);
         self.snapshot()
     }
@@ -999,9 +1006,14 @@ impl OverlayStore {
         let mut placements = inner.placements.clone();
         placements.push(placement);
         Self::validate_placements(&placements)?;
+        let previous_placements = inner.placements.clone();
         inner.revision += 1;
         inner.placements = placements;
-        self.persist_locked(&inner)?;
+        if let Err(error) = self.persist_locked(&inner) {
+            inner.revision -= 1;
+            inner.placements = previous_placements;
+            return Err(error);
+        }
         drop(inner);
         self.snapshot()
     }
@@ -1026,9 +1038,14 @@ impl OverlayStore {
             .ok_or_else(|| format!("桌面组件不存在：{id}"))?;
         apply_placement_patch(placement, &patch);
         Self::validate_placements(&placements)?;
+        let previous_placements = inner.placements.clone();
         inner.revision += 1;
         inner.placements = placements;
-        self.persist_locked(&inner)?;
+        if let Err(error) = self.persist_locked(&inner) {
+            inner.revision -= 1;
+            inner.placements = previous_placements;
+            return Err(error);
+        }
         drop(inner);
         self.snapshot()
     }
@@ -1049,12 +1066,19 @@ impl OverlayStore {
         if !inner.placements.iter().any(|placement| placement.id == id) {
             return Err(format!("桌面组件不存在：{id}"));
         }
+        let previous_placements = inner.placements.clone();
+        let previous_widget_input_id = inner.widget_input_id.clone();
         inner.placements.retain(|placement| placement.id != id);
         if inner.widget_input_id.as_deref() == Some(id) {
             inner.widget_input_id = None;
         }
         inner.revision += 1;
-        self.persist_locked(&inner)?;
+        if let Err(error) = self.persist_locked(&inner) {
+            inner.revision -= 1;
+            inner.placements = previous_placements;
+            inner.widget_input_id = previous_widget_input_id;
+            return Err(error);
+        }
         drop(inner);
         self.snapshot()
     }
@@ -1425,6 +1449,70 @@ mod tests {
             .unwrap_err();
         assert!(error.contains("有限数值"));
         assert_eq!(store.snapshot().unwrap().revision, 0);
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn persistence_failures_restore_revision_and_placement_memory() {
+        let path = temp_path("persistence-rollback");
+        let _ = fs::remove_file(&path);
+        let store = OverlayStore::open(path.clone()).unwrap();
+        store
+            .create_placement(
+                CreatePlacement {
+                    widget_type: WidgetType::Clock,
+                    monitor: "monitor-0".into(),
+                    x: 0.0,
+                    y: 0.0,
+                    id: Some("clock-1".into()),
+                    size: None,
+                    config: None,
+                    width: None,
+                    height: None,
+                },
+                0,
+            )
+            .unwrap();
+        store.request_widget_input(Some("clock-1".into())).unwrap();
+        let before = store.snapshot().unwrap();
+        let backup = path.with_extension("backup");
+        fs::rename(&path, &backup).unwrap();
+        fs::create_dir(&path).unwrap();
+
+        assert!(store
+            .update_placement(
+                "clock-1",
+                PlacementPatch {
+                    config: Some(json!({"uncommitted": true})),
+                    ..PlacementPatch::default()
+                },
+                before.revision,
+            )
+            .is_err());
+        assert!(store.delete_placement("clock-1", before.revision).is_err());
+        assert!(store
+            .create_placement(
+                CreatePlacement {
+                    widget_type: WidgetType::Plugin,
+                    monitor: "monitor-0".into(),
+                    x: 100.0,
+                    y: 0.0,
+                    id: Some("plugin-1".into()),
+                    size: None,
+                    config: Some(json!({"pluginId": "example"})),
+                    width: None,
+                    height: None,
+                },
+                before.revision,
+            )
+            .is_err());
+        let after = store.snapshot().unwrap();
+        assert_eq!(after.revision, before.revision);
+        assert_eq!(after.placements, before.placements);
+        assert_eq!(after.widget_input_id, before.widget_input_id);
+
+        fs::remove_dir(&path).unwrap();
+        fs::rename(&backup, &path).unwrap();
         let _ = fs::remove_file(path);
     }
 

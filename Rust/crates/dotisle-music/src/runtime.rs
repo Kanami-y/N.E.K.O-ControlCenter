@@ -5,19 +5,19 @@ use base64::{Engine,engine::general_purpose::STANDARD};
 use lyric_core::{models::*};use crate::lyrics_client::Timeline;
 use crate::{media::{Media,MediaSample,unix_ms},clock::PlaybackClock,netease::NeteaseTimeline,http::{self,RequestContext},io};
 
-struct State{settings:Value,playback:Playback,clock:PlaybackClock,sync:Timeline,active:Option<windows::Media::Control::GlobalSystemMediaTransportControlsSession>,events:u64,cover:Option<Vec<u8>>,cover_version:u64,cover_key:String,artwork_identity:String,duration_source:String,qq_lyric:Option<String>,native_status:String,native_error:Option<String>,track_key:String,pending_weak:Option<(Instant,Instant,String)>,last_strong_track:Option<Track>,netease_target:Option<crate::netease_control::Target>,netease_sample:Option<crate::netease::TimingSample>,media_command:Value,smtc_can_seek:bool,netease_ready:bool}
+struct State{settings:Value,playback:Playback,clock:PlaybackClock,sync:Timeline,active:Option<windows::Media::Control::GlobalSystemMediaTransportControlsSession>,events:u64,cover:Option<Vec<u8>>,cover_version:u64,cover_key:String,artwork_identity:String,duration_source:String,qq_lyric:Option<String>,native_status:String,native_error:Option<String>,track_key:String,pending_weak:Option<(Instant,Instant,String)>,last_strong_track:Option<Track>,netease_target:Option<crate::netease_control::Target>,netease_sample:Option<crate::netease::TimingSample>,media_command:Value,smtc_can_seek:bool,netease_ready:bool,netease_transport_ready:bool}
 #[derive(Clone)]struct MediaFeed{sample:MediaSample,active:Option<windows::Media::Control::GlobalSystemMediaTransportControlsSession>,events:u64,captured:Instant}
 pub struct Backend{control_wake:(Mutex<u64>,Condvar),state:Mutex<State>,media_feed:Mutex<Option<MediaFeed>>,command_queue:Mutex<crate::media_commands::Queue>,command_running:AtomicBool,command_sequence:AtomicU64,closed:AtomicBool,generation:AtomicU64,started:Instant,data:PathBuf,local:PathBuf,logs:PathBuf,search_cancel:Mutex<Option<Arc<AtomicBool>>>}
 impl Backend{
     pub fn new(settings:Value,data:PathBuf,local:PathBuf,logs:PathBuf)->Arc<Self>{
         let backend=Arc::new(Self{control_wake:(Mutex::new(0),Condvar::new()),media_feed:Mutex::new(None),data,local,logs,
-            state:Mutex::new(State{settings,playback:Playback::idle(),clock:PlaybackClock::default(),sync:Timeline::new(),active:None,events:0,cover:None,cover_version:0,cover_key:String::new(),artwork_identity:String::new(),duration_source:"等待歌曲信息".into(),qq_lyric:None,native_status:"等待网易云".into(),native_error:None,track_key:String::new(),pending_weak:None,last_strong_track:None,netease_target:None,netease_sample:None,media_command:Value::Null,smtc_can_seek:false,netease_ready:false}),command_queue:Mutex::new(Default::default()),command_running:AtomicBool::new(false),command_sequence:AtomicU64::new(0),closed:AtomicBool::new(false),generation:AtomicU64::new(0),started:Instant::now(),search_cancel:Mutex::new(None)});
+            state:Mutex::new(State{settings,playback:Playback::idle(),clock:PlaybackClock::default(),sync:Timeline::new(),active:None,events:0,cover:None,cover_version:0,cover_key:String::new(),artwork_identity:String::new(),duration_source:"等待歌曲信息".into(),qq_lyric:None,native_status:"等待网易云".into(),native_error:None,track_key:String::new(),pending_weak:None,last_strong_track:None,netease_target:None,netease_sample:None,media_command:Value::Null,smtc_can_seek:false,netease_ready:false,netease_transport_ready:false}),command_queue:Mutex::new(Default::default()),command_running:AtomicBool::new(false),command_sequence:AtomicU64::new(0),closed:AtomicBool::new(false),generation:AtomicU64::new(0),started:Instant::now(),search_cancel:Mutex::new(None)});
         io::log(&backend.logs,"BUILD",&format!("Version={}; Backend=Rust; GUI=Vello; Shell=winit; HTTP=WinHTTP",env!("CARGO_PKG_VERSION")));
         let worker=backend.clone();std::thread::spawn(move||worker.run());let health=backend.clone();std::thread::spawn(move||health.control_health());let media=backend.clone();std::thread::spawn(move||media.media_feed());backend
     }
     pub fn close(&self){self.closed.store(true,Ordering::Release);self.wake_control();self.generation.fetch_add(1,Ordering::AcqRel);if let Ok(mut c)=self.search_cancel.lock(){if let Some(c)=c.take(){c.store(true,Ordering::Release)}}}
     fn wake_control(&self){if let Ok(mut epoch)=self.control_wake.0.lock(){*epoch=epoch.wrapping_add(1);self.control_wake.1.notify_one();}}
-    pub fn apply(&self,settings:Value){if let Ok(mut s)=self.state.lock(){if crate::netease_control::cdp_port(&s.settings)!=crate::netease_control::cdp_port(&settings){s.netease_ready=false;}s.settings=settings;}self.wake_control();}
+    pub fn apply(&self,settings:Value){if let Ok(mut s)=self.state.lock(){if crate::netease_control::cdp_port(&s.settings)!=crate::netease_control::cdp_port(&settings){s.netease_ready=false;s.netease_transport_ready=false;}s.settings=settings;}self.wake_control();}
     pub fn snapshot(&self,last_cover:u64)->Value{
         let Ok(mut s)=self.state.lock()else{return json!({"error":"backend lock failed"})};
         let mut playback=s.playback.clone();playback.can_seek=s.smtc_can_seek||s.netease_ready&&s.netease_target.is_some()&&s.netease_sample.as_ref().is_some_and(|n|(0..800).contains(&(unix_ms()-n.captured_ms)));let position=s.clock.position(self.started.elapsed().as_secs_f64());let duration=playback.track.as_ref().map(|t|t.duration.as_secs_f64()).unwrap_or(0.);
@@ -68,11 +68,11 @@ impl Backend{
     fn command_for(&self,action:&str,seconds:f64,key:&str,id:Option<u64>)->Result<bool,String>{
         if action=="synchronize"{if let Ok(mut s)=self.state.lock(){s.clock.synchronize(seconds,self.started.elapsed().as_secs_f64());return Ok(true)}return Ok(false)}
         unsafe{let _=windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED);}
-        let (session,before,duration,native,song_id,port)={let s=self.state.lock().map_err(|_|"backend lock")?;
+        let (session,before,duration,native,transport,song_id,port)={let s=self.state.lock().map_err(|_|"backend lock")?;
             if s.track_key!=key{return Err("歌曲已切换，已取消旧歌曲的播放操作".into())}
             let source=s.playback.track.as_ref().map(|t|t.source_app.as_str()).unwrap_or("");
             let session=s.active.clone().filter(|session|session.SourceAppUserModelId().ok().is_some_and(|id|crate::media::normalize_source(&id.to_string())==source));
-            (session,s.playback.is_playing,s.playback.track.as_ref().map(|t|t.duration.as_secs_f64()).unwrap_or(0.),s.netease_target.clone().filter(|_|s.netease_ready&&s.netease_sample.as_ref().is_some_and(|n|(0..800).contains(&(unix_ms()-n.captured_ms)))),s.netease_sample.as_ref().map(|n|n.song_id.clone()).unwrap_or_default(),crate::netease_control::cdp_port(&s.settings)) };
+            (session,s.playback.is_playing,s.playback.track.as_ref().map(|t|t.duration.as_secs_f64()).unwrap_or(0.),s.netease_target.clone().filter(|_|s.netease_ready&&s.netease_sample.as_ref().is_some_and(|n|(0..800).contains(&(unix_ms()-n.captured_ms)))),s.netease_target.clone().filter(|_|s.netease_transport_ready&&s.netease_sample.as_ref().is_some_and(|n|(0..800).contains(&(unix_ms()-n.captured_ms)))),s.netease_sample.as_ref().map(|n|n.song_id.clone()).unwrap_or_default(),crate::netease_control::cdp_port(&s.settings)) };
         if action=="seek"{
             let seconds=crate::netease_control::bounded_target(seconds,duration)?;
             for attempt in 0..2{
@@ -101,8 +101,26 @@ impl Backend{
             }
             Err("播放器未确认进度跳转，请重试；不会用本地计时冒充成功".into())
         }else{
-            let Some(session)=session else{return Ok(false)};
-            let sent_ms=unix_ms();let dispatched=Media::command(&session,action,seconds).map_err(|e|e.to_string())?;
+            let native_transport=transport.as_ref();let sent_ms=unix_ms();let mut route="SMTC";let mut dispatched=false;
+            if let Some(target)=native_transport{
+                route="NeteaseUIA";let Some(native_action)=native_transport_action(action,before)? else{return Ok(true)};
+                let valid=||!self.closed.load(Ordering::Acquire)&&self.state.lock().is_ok_and(|s|s.track_key==key&&id.is_none_or(|id|s.media_command["id"].as_u64()==Some(id))&&s.netease_target.as_ref()==Some(target)&&s.netease_sample.as_ref().is_some_and(|n|n.song_id==song_id&&(0..800).contains(&(unix_ms()-n.captured_ms))));
+                match target.transport(native_action,&valid){Ok(())=>dispatched=true,Err(error)=>{if session.is_none(){return Err(error)}}}
+            }
+            if !dispatched{if let Some(session)=session.as_ref(){route="SMTC";dispatched=Media::command(session,action,seconds).map_err(|e|e.to_string())?;}else{
+                if (action=="play"&&before)||(action=="pause"&&!before){return Ok(true)}
+                route="MediaKeys";crate::media_keys::send(action)?;dispatched=true;
+            }}
+            if let Some(id)=id{self.command_state(id,"dispatched",Some(route),None);}
+            if matches!(action,"previous"|"next"){
+                let until=Instant::now()+Duration::from_millis(1200);
+                while Instant::now()<until{if self.closed.load(Ordering::Acquire){return Ok(false)}
+                    let s=self.state.lock().map_err(|_|"backend lock")?;if s.track_key!=key{return Ok(true)}
+                    if native_transport.is_some()&&s.netease_sample.as_ref().is_some_and(|sample|sample.song_id!=song_id){return Ok(true)}
+                    drop(s);std::thread::sleep(Duration::from_millis(40));
+                }
+                return Err("已发送切歌命令，但播放器未确认歌曲变化".into())
+            }
             if matches!(action,"toggle"|"play"|"pause"){
                 if !dispatched&&native.is_none(){return Ok(false)}
                 let until=Instant::now()+Duration::from_millis(1200);
@@ -113,8 +131,8 @@ impl Backend{
                     // A native timeline is authoritative; an old SMTC state must
                     // neither reject a real change nor confirm a stale one.
                     if native.is_some(){std::thread::sleep(Duration::from_millis(40));continue}
-                    let playing=session.GetPlaybackInfo().and_then(|p|p.PlaybackStatus()).map_err(|e|e.to_string())?==windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
-                    if match action{"toggle"=>playing!=before,"play"=>playing,"pause"=>!playing,_=>true}{return Ok(true)}std::thread::sleep(Duration::from_millis(40));}
+                    if let Some(session)=session.as_ref(){let playing=session.GetPlaybackInfo().and_then(|p|p.PlaybackStatus()).map_err(|e|e.to_string())?==windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                     if match action{"toggle"=>playing!=before,"play"=>playing,"pause"=>!playing,_=>true}{return Ok(true)}}std::thread::sleep(Duration::from_millis(40));}
                 return Ok(false)
             }Ok(dispatched)
         }
@@ -124,10 +142,11 @@ impl Backend{
         let mut observed=0;
         while !self.closed.load(Ordering::Acquire){
             let key=match self.state.lock(){Ok(s)=>(s.netease_target.clone(),crate::netease_control::cdp_port(&s.settings),s.track_key.clone(),s.netease_sample.as_ref().map(|n|n.song_id.clone()).unwrap_or_default()),Err(_)=>break};
-            let ready=key.0.as_ref().is_some_and(|t|t.available()&&(t.background_available()||crate::netease_cdp::probe(t.pid,key.1,&key.3)));
-            if let Ok(mut s)=self.state.lock(){if s.netease_target==key.0&&crate::netease_control::cdp_port(&s.settings)==key.1&&s.track_key==key.2{s.netease_ready=ready;}}
+            let timeline_ready=key.0.as_ref().is_some_and(|t|t.available()&&(t.background_available()||crate::netease_cdp::probe(t.pid,key.1,&key.3)));
+            let transport_ready=key.0.as_ref().is_some_and(|t|t.available()&&t.transport_available());
+            if let Ok(mut s)=self.state.lock(){if s.netease_target==key.0&&crate::netease_control::cdp_port(&s.settings)==key.1&&s.track_key==key.2{s.netease_ready=timeline_ready;s.netease_transport_ready=transport_ready;}}
             let Ok(epoch)=self.control_wake.0.lock()else{return};
-            if *epoch==observed&&!self.closed.load(Ordering::Acquire){if let Ok((epoch,_))=self.control_wake.1.wait_timeout(epoch,Duration::from_millis(if ready{1000}else{250})){observed=*epoch;}}else{observed=*epoch;}
+            if *epoch==observed&&!self.closed.load(Ordering::Acquire){if let Ok((epoch,_))=self.control_wake.1.wait_timeout(epoch,Duration::from_millis(if timeline_ready||transport_ready{1000}else{250})){observed=*epoch;}}else{observed=*epoch;}
 
         }
     }
@@ -234,7 +253,7 @@ impl Backend{
         let sampled=!native&&(sample.cover_identity.starts_with("qq-transport|")||p.track.as_ref().is_some_and(|t|!matches!(t.source_app.as_str(),"QQMusic"|"Netease")));
         let position=if sampled{s.clock.observe_smtc(&p,sample.updated_ms,unix,now,sample.rate)}else{s.clock.observe(&p,sample.updated_ms,unix,now,native)};p.position=Duration::from_secs_f64(position.clamp(0.,86400.));
         s.duration_source=if native{"网易云实时读取"}else if p.track.as_ref().is_some_and(|t|t.duration>Duration::ZERO){"播放器"}else{"正在补取歌曲时长"}.into();
-        s.smtc_can_seek=p.can_seek;let next_target=p.track.as_ref().and_then(|t|netease.control_target(t));if changed||next_target!=s.netease_target{s.netease_ready=false;self.wake_control();}s.netease_target=next_target;s.netease_sample=p.track.as_ref().and_then(|t|netease.matching(t));p.can_seek|=s.netease_ready&&s.netease_target.is_some()&&p.track.as_ref().is_some_and(|t|t.duration>Duration::ZERO);s.active=active;s.events=events;s.native_status=netease.status.clone();s.native_error=netease.error.clone();s.playback=p.clone();
+        s.smtc_can_seek=p.can_seek;let next_target=p.track.as_ref().and_then(|t|netease.control_target(t));if changed||next_target!=s.netease_target{s.netease_ready=false;s.netease_transport_ready=false;self.wake_control();}s.netease_target=next_target;s.netease_sample=p.track.as_ref().and_then(|t|netease.matching(t));p.can_seek|=s.netease_ready&&s.netease_target.is_some()&&p.track.as_ref().is_some_and(|t|t.duration>Duration::ZERO);s.active=active;s.events=events;s.native_status=netease.status.clone();s.native_error=netease.error.clone();s.playback=p.clone();
         if let Some(track)=p.track{
             if s.sync.begin_track(&track){return Some(track)}
         }else if changed{
@@ -282,3 +301,23 @@ impl Backend{
     }
 }
 fn wait_delay(cancel:&AtomicBool,delay:Duration)->bool{let until=Instant::now()+delay;while Instant::now()<until{if cancel.load(Ordering::Acquire){return false}std::thread::sleep(Duration::from_millis(30));}true}
+fn native_transport_action(action:&str,playing_before:bool)->Result<Option<&'static str>,String>{
+ Ok(match action{
+  "toggle"=>Some("toggle"),"previous"=>Some("previous"),"next"=>Some("next"),
+  "play"=>(!playing_before).then_some("toggle"),"pause"=>playing_before.then_some("toggle"),
+  _=>return Err("无效的播放操作".into()),
+ })
+}
+#[cfg(test)]mod transport_tests{use super::*;
+ #[test]fn native_transport_maps_play_and_pause_without_double_toggling(){
+  assert_eq!(native_transport_action("toggle",true).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("toggle",false).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("previous",true).unwrap(),Some("previous"));
+  assert_eq!(native_transport_action("next",false).unwrap(),Some("next"));
+  assert_eq!(native_transport_action("play",false).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("play",true).unwrap(),None);
+  assert_eq!(native_transport_action("pause",true).unwrap(),Some("toggle"));
+  assert_eq!(native_transport_action("pause",false).unwrap(),None);
+  assert!(native_transport_action("seek",false).is_err());
+ }
+}

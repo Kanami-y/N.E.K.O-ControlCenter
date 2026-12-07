@@ -226,9 +226,6 @@ def run(args):
         # stop instead of following this instance and opening a second window.
         other=(args.scratch/'other-data').resolve()
         other.mkdir(parents=True,exist_ok=True)
-        # This fixture tests data-directory isolation after an explicit synthetic
-        # agreement; first-use consent is exercised by its own acceptance run.
-        shutil.copy2(app.data/'consent.json',other/'consent.json')
         environment=dict(os.environ,LYRICISLAND_TEST_PIPE=app.pipe.split('\\')[-1])
         stray=subprocess.Popen([str(app.runtime/'LyricIsland.Center.exe'),'--data-dir',str(other)],cwd=app.runtime,env=environment,
             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)

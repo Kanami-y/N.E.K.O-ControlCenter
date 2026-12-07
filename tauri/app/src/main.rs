@@ -23,6 +23,23 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+trait StartupWindow {
+    fn minimize(&self) -> tauri::Result<()>;
+}
+
+impl StartupWindow for tauri::WebviewWindow {
+    fn minimize(&self) -> tauri::Result<()> {
+        tauri::WebviewWindow::minimize(self)
+    }
+}
+
+fn apply_startup_visibility(window: &impl StartupWindow, start_minimized: bool) {
+    if start_minimized {
+        // A failed startup hide must not prevent the service from starting.
+        let _ = window.minimize();
+    }
+}
+
 fn route_ipc_request(
     request: &ipc::Request,
     show_main_window: impl FnOnce() -> ipc::Response,
@@ -72,6 +89,9 @@ fn main() {
         }))
         .setup(|app| {
             let service = Service::open()?;
+            if let Some(window) = app.get_webview_window("main") {
+                apply_startup_visibility(&window, service.start_minimized());
+            }
             let overlay_store = overlays::open()?;
             service.set_overlay_backend(std::sync::Arc::new(overlays::Backend::new(
                 overlay_store.clone(),
@@ -252,6 +272,29 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Default)]
+    struct TestWindow {
+        minimized: std::cell::Cell<bool>,
+    }
+
+    impl StartupWindow for TestWindow {
+        fn minimize(&self) -> tauri::Result<()> {
+            self.minimized.set(true);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn start_minimized_applies_only_when_enabled() {
+        let enabled = TestWindow::default();
+        apply_startup_visibility(&enabled, true);
+        assert!(enabled.minimized.get());
+
+        let disabled = TestWindow::default();
+        apply_startup_visibility(&disabled, false);
+        assert!(!disabled.minimized.get());
+    }
 
     fn request(command: &str) -> ipc::Request {
         ipc::Request {

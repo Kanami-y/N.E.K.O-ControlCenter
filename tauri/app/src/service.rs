@@ -38,6 +38,18 @@ impl Service {
             .unwrap_or(true)
     }
 
+    pub fn start_minimized(&self) -> bool {
+        self.lock()
+            .map(|storage| storage.settings.startup.start_minimized)
+            .unwrap_or(false)
+    }
+
+    pub fn reload_settings(
+        &self,
+    ) -> Result<neko_control_center_core::settings::Settings, AppError> {
+        self.lock()?.reload_settings()
+    }
+
     pub fn set_overlay_backend(
         &self,
         backend: neko_control_center_core::overlay::SharedOverlayBackend,
@@ -133,21 +145,29 @@ impl Service {
                     .map_err(|_| AppError::invalid("计时分钟必须是 1–180 的整数"))?;
                 let mut storage = self.lock()?;
                 let timestamp = now();
+                let previous_focus = storage.focus.clone();
                 let session = storage.focus.start(mode, minutes, timestamp)?;
-                storage.save_focus()?;
+                if let Err(error) = storage.save_focus() {
+                    storage.focus = previous_focus;
+                    return Err(error);
+                }
                 storage.record_history(
                     HistoryKind::FocusStarted,
                     timestamp,
                     format!("开始{}", mode.label()),
                     format!("{minutes} 分钟"),
                 );
-                storage.save_history()?;
+                save_history_after_commit(&mut storage, "开始计时");
                 Ok(serde_json::to_value(session)?)
             }
             "focus_pause" => {
                 let mut storage = self.lock()?;
                 let session = storage.focus.pause(now())?;
-                storage.save_focus()?;
+                let previous_focus = storage.focus.clone();
+                if let Err(error) = storage.save_focus() {
+                    storage.focus = previous_focus;
+                    return Err(error);
+                }
                 if session.status == neko_control_center_core::focus::FocusStatus::Completed {
                     record_focus_completion(&mut storage, now())?;
                 }
@@ -156,19 +176,33 @@ impl Service {
             "focus_resume" => {
                 let mut storage = self.lock()?;
                 let session = storage.focus.resume(now())?;
-                storage.save_focus()?;
+                let previous_focus = storage.focus.clone();
+                if let Err(error) = storage.save_focus() {
+                    storage.focus = previous_focus;
+                    return Err(error);
+                }
                 Ok(serde_json::to_value(session)?)
             }
             "focus_stop" => {
                 let mut storage = self.lock()?;
                 let timestamp = now();
-                if storage.focus.refresh(timestamp) {
-                    record_focus_completion(&mut storage, timestamp)?;
+                let previous_focus = storage.focus.clone();
+                let previous_history = storage.history.clone();
+                let result = (|| {
+                    if storage.focus.refresh(timestamp) {
+                        mark_focus_completion(&mut storage, timestamp)?;
+                    }
+                    storage.focus.stop(timestamp)?;
+                    storage.record_history(HistoryKind::FocusStopped, timestamp, "计时已停止", "");
+                    storage.save_focus()?;
+                    Ok::<_, AppError>(())
+                })();
+                if let Err(error) = result {
+                    storage.focus = previous_focus;
+                    storage.history = previous_history;
+                    return Err(error);
                 }
-                storage.focus.stop(timestamp)?;
-                storage.save_focus()?;
-                storage.record_history(HistoryKind::FocusStopped, timestamp, "计时已停止", "");
-                storage.save_history()?;
+                save_history_after_commit(&mut storage, "停止计时");
                 Ok(Value::Null)
             }
             "focus_tick" => {
@@ -178,8 +212,12 @@ impl Service {
             }
             "focus_dismiss" => {
                 let mut storage = self.lock()?;
+                let previous_focus = storage.focus.clone();
                 storage.focus.dismiss_completed();
-                storage.save_focus()?;
+                if let Err(error) = storage.save_focus() {
+                    storage.focus = previous_focus;
+                    return Err(error);
+                }
                 Ok(Value::Null)
             }
             "get_history" => {
@@ -293,26 +331,34 @@ impl Service {
 
 fn refresh_focus(storage: &mut Storage) -> Result<(), AppError> {
     let timestamp = now();
-    if storage.focus.refresh(timestamp) {
-        storage.save_focus()?;
+    let previous_focus = storage.focus.clone();
+    let previous_history = storage.history.clone();
+    let refreshed = storage.focus.refresh(timestamp);
+    let marked = mark_focus_completion(storage, timestamp)?;
+    if refreshed || marked {
+        if let Err(error) = storage.save_focus() {
+            storage.focus = previous_focus;
+            storage.history = previous_history;
+            return Err(error);
+        }
+        save_history_after_commit(storage, "计时完成");
     }
-    record_focus_completion(storage, timestamp)?;
     Ok(())
 }
 
-fn record_focus_completion(storage: &mut Storage, timestamp: i64) -> Result<(), AppError> {
+fn mark_focus_completion(storage: &mut Storage, timestamp: i64) -> Result<bool, AppError> {
     let Some(session) = storage.focus.current.as_ref() else {
-        return Ok(());
+        return Ok(false);
     };
     if session.status != neko_control_center_core::focus::FocusStatus::Completed
         || session.completion_recorded
     {
-        return Ok(());
+        return Ok(false);
     }
     if storage.history.entries.iter().any(|entry| {
         entry.kind == HistoryKind::FocusCompleted && entry.detail.contains(&session.id)
     }) {
-        return Ok(());
+        return Ok(false);
     }
     let mode = session.mode;
     let minutes = session.planned_seconds / 60;
@@ -325,9 +371,29 @@ fn record_focus_completion(storage: &mut Storage, timestamp: i64) -> Result<(), 
     if let Some(current) = storage.focus.current.as_mut() {
         current.completion_recorded = true;
     }
-    storage.save_focus()?;
-    storage.save_history_best_effort();
+    Ok(true)
+}
+
+fn record_focus_completion(storage: &mut Storage, timestamp: i64) -> Result<(), AppError> {
+    let previous_focus = storage.focus.clone();
+    let previous_history = storage.history.clone();
+    mark_focus_completion(storage, timestamp)?;
+    if let Err(error) = storage.save_focus() {
+        storage.focus = previous_focus;
+        storage.history = previous_history;
+        return Err(error);
+    }
+    save_history_after_commit(storage, "计时完成");
     Ok(())
+}
+
+fn save_history_after_commit(storage: &mut Storage, context: &str) {
+    if let Err(error) = storage.save_history() {
+        storage
+            .report
+            .diagnostics
+            .push(format!("{context}已提交，但历史记录保存失败：{error}"));
+    }
 }
 
 fn required_string(value: &Value, key: &str) -> Result<String, AppError> {
@@ -341,4 +407,64 @@ fn required_string(value: &Value, key: &str) -> Result<String, AppError> {
 
 fn now() -> i64 {
     chrono::Utc::now().timestamp()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn focus_stop_records_one_persisted_history_entry() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "neko-service-test-focus-stop-{}-{nonce}",
+            std::process::id()
+        ));
+        let service = Service {
+            storage: Arc::new(Mutex::new(
+                Storage::open(DataDirectory { root: root.clone() }).unwrap(),
+            )),
+        };
+        service
+            .dispatch("focus_start", json!({"mode": "focus", "minutes": 1}))
+            .into_result()
+            .unwrap();
+        let history_before = service.lock().unwrap().history.entries.len();
+
+        service
+            .dispatch("focus_stop", Value::Null)
+            .into_result()
+            .unwrap();
+
+        let stopped = service
+            .lock()
+            .unwrap()
+            .history
+            .entries
+            .iter()
+            .filter(|entry| entry.kind == HistoryKind::FocusStopped)
+            .count();
+        assert_eq!(stopped, 1);
+        assert_eq!(
+            service.lock().unwrap().history.entries.len(),
+            history_before + 1
+        );
+
+        let reopened = Storage::open(DataDirectory { root: root.clone() }).unwrap();
+        assert_eq!(
+            reopened
+                .history
+                .entries
+                .iter()
+                .filter(|entry| entry.kind == HistoryKind::FocusStopped)
+                .count(),
+            1
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
 }

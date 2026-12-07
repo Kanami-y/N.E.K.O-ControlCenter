@@ -75,8 +75,8 @@ pub fn defaults() -> Value {
     defaults["TaskbarPosition"] = json!(18.);
     defaults["TaskbarWidth"] = json!(340.);
     defaults["IslandOpacity"] = json!(100.);
-    defaults["GestureTutorialSeen"] = json!(false);
-    defaults["GesturePracticeSeen"] = json!(false);
+    defaults["GestureTutorialSeen"] = json!(true);
+    defaults["GesturePracticeSeen"] = json!(true);
     defaults
 }
 /// The face the island actually paints with. `fontScope == "Center"` keeps the island on the
